@@ -27,3 +27,9 @@ List parameters are `page` and `pageSize=25`. Responses may be arrays or arrays 
 Only exact, unique, checksum-valid fiscal identity matches with the configured active value may become active. Duplicate tax IDs and unknown statuses remain blocked. The trusted engine validates provider binding, directory freshness, timestamps and a maximum 15-minute validity. Refreshing the company directory requires refreshing activity afterward. Activity is not refreshed automatically in the background.
 
 The renderer can request status, native-file selection and refresh using only a connection ID. It cannot supply records, credentials, provider URLs or activity decisions. Internal engine application operations are absent from the preload allowlist.
+
+## Filtro de empresas e Cofre
+
+A lista inicia em **Somente ativas confirmadas**. A busca é aplicada dentro desse filtro; empresas sem confirmação vigente não aparecem. Ao vencer a confirmação, a interface retira a empresa do filtro e bloqueia a consulta. O backend também revalida a elegibilidade antes de ler a fonte. **Todos os cadastros** permite consultar os demais mapas de metadados, mantendo o bloqueio de conteúdo.
+
+O Cofre exibe somente credenciais ativas. Na inicialização, referências revogadas são retiradas do arquivo ativo e arquivadas como metadados locais, sem valor nem ciphertext. O histórico é salvo antes da limpeza; se houver interrupção, a operação pode ser repetida sem perder ou duplicar referências. Credenciais ativas são preservadas.

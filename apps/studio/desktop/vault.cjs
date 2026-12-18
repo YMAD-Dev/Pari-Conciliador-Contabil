@@ -39,6 +39,32 @@ class NativeVault {
     return data.entries.map(({ id, label, instance_id, created_at, revoked, purpose }) => ({ id, label, instance_id, created_at, revoked, purpose }));
   }
 
+  async archiveRevoked() {
+    // Startup maintenance only, before any credential writers are started.
+    const data = await this.read();
+    const revoked = data.entries.filter(entry => entry.revoked);
+    if (!revoked.length) return { archived: 0 };
+    const archiveFile = path.join(path.dirname(this.file), 'revoked-references.history.json');
+    let archive = { schema_version: 1, entries: [] };
+    try {
+      const stat = await fs.lstat(archiveFile);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 16 * 1024 * 1024) throw new Error('Historico do cofre invalido.');
+      archive = JSON.parse(await fs.readFile(archiveFile, 'utf8'));
+      if (archive.schema_version !== 1 || !Array.isArray(archive.entries)) throw new Error('Historico do cofre invalido.');
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const references = new Map(archive.entries.map(({ id, label, instance_id, created_at, purpose, archived_at }) => [id, { id, label, instance_id, created_at, purpose, archived_at, revoked: true }]));
+    for (const { id, label, instance_id, created_at, purpose } of revoked) {
+      if (!references.has(id)) references.set(id, { id, label, instance_id, created_at, purpose, revoked: true, archived_at: new Date().toISOString() });
+    }
+    archive.entries = [...references.values()];
+    const temporary = `${archiveFile}.${randomUUID()}.tmp`;
+    await fs.writeFile(temporary, JSON.stringify(archive), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    await fs.rename(temporary, archiveFile);
+    // Persist history first: a retry after interruption can deduplicate it safely.
+    await this.write({ schema_version: 1, entries: data.entries.filter(entry => !entry.revoked) });
+    return { archived: revoked.length };
+  }
+
   async store({ label, value, instance_id, purpose = 'generic' }) {
     if (!['generic', 'customer-eligibility-oauth'].includes(purpose)) throw new Error('Finalidade da credencial invalida.');
     if (!(await this.available())) throw new Error('O cofre seguro do sistema não está disponível. Nenhum segredo foi salvo.');

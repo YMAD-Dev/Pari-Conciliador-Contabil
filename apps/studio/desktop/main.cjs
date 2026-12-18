@@ -138,6 +138,8 @@ app.whenReady().then(async () => {
   await fs.mkdir(dataDirectory, { recursive: true });
   Menu.setApplicationMenu(null);
   vault = new NativeVault(path.join(dataDirectory, 'Vault'), safeStorage);
+  // A maintenance failure must preserve the active vault and keep it usable.
+  await vault.archiveRevoked().catch(() => {});
   niboMcp = new NiboMcp({ vault, openExternal: url => shell.openExternal(url) });
   const niboTransport = new NiboHostTransport({ vault });
   engine = new EngineBridge({

@@ -17,7 +17,7 @@ const windowMocks = `(() => {
   catalog.push({id:'nibo.contador.mcp',name:'Nibo Contador (MCP)',version:'0.1.0',category:'document-repository',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['nibo.mcp.tools','nibo.clients.read'],required_permissions:['nibo.mcp.read']});
   let niboStatus={status:'disconnected',message:'Conecte sua conta.',tools:[]};
   let sourceEligible=false;
-  const sourceCompany=()=>({external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:sourceEligible,eligibility:sourceEligible?'active':'PENDING_PROVIDER'});
+  const sourceCompany=()=>({external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:sourceEligible,eligibility:sourceEligible?'active':'PENDING_PROVIDER',valid_until:sourceEligible?new Date(Date.now()+900000).toISOString():null});
   let app;
   const bootstrap=()=>({preferences:{...prefs},catalog,instances:instance.map(x=>({...x})),credentials:credentials.map(x=>({...x})),audit_count:0,
     dashboard:prefs.demo_loaded?demo:{synthetic:false,companies:[],transactions:[],reconciliations:[],opening_minor:null,closing_minor:null},
@@ -27,7 +27,7 @@ const windowMocks = `(() => {
     if(op==='nibo.mcp.status')return {ok:true,data:niboStatus};
     if(op==='source.provider.status')return {ok:true,data:{configured:true,credential_active:true,provider_label:'Provedor sintetico'}};
     if(op==='source.provider.refresh'){sourceEligible=true;credentials.push({id:'provider-credential',label:'Provider OAuth',instance_id:p.id,purpose:'customer-eligibility-oauth',revoked:false});return {ok:true,data:{active:1,source_records:1,valid_until:new Date(Date.now()+900000).toISOString()}};}
-    if(op==='source.companies')return {ok:true,data:{companies:[sourceCompany()]}};
+    if(op==='source.companies')return {ok:true,data:{companies:[sourceCompany(),{external_id:'43',name:'Empresa inativa',tax_id:'',identity_state:'unique_valid_format',eligible:false,eligibility:'unknown',valid_until:null},{external_id:'44',name:'Empresa vencida',tax_id:'',identity_state:'unique_valid_format',eligible:true,eligibility:'active',valid_until:'2000-01-01T00:00:00Z'}]}};
     if(op==='source.context')return {ok:true,data:{company:sourceCompany(),locations:[{database:'ledger',schema:'accounting',relation:'entries00042',module:'accounting',entity:'entries',scope:'reviewed_suffix',period_columns:['entry_date']}],total_locations:1,offset:0,next_offset:null,schema_fingerprint:'synthetic',captured_at:new Date().toISOString(),collection_allowed:sourceEligible,reason:sourceEligible?'ELIGIBLE':'PENDING_PROVIDER'}};
     if(op==='app.snapshot')return {ok:true,data:bootstrap()};
     if(op==='setup.save'){Object.assign(prefs,{workspace_name:p.workspace_name,default_year:p.default_year,onboarding_complete:true,demo_loaded:p.mode==='demo',revision:prefs.revision+1});}
@@ -94,6 +94,7 @@ test('instala, testa, desabilita e remove conexão demonstrativa', async ({ page
 });
 
 test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnicos recolhidos', async ({ page }) => {
+  await page.clock.install();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Concluir configura\u00e7\u00e3o' }).click();
@@ -115,16 +116,55 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await expect(page.getByLabel('Credencial no Cofre')).toHaveValue('credential-1');
   await expect(page.getByLabel('Credencial no Cofre').locator('option:checked')).toHaveText('Senha PostgreSQL');
   await page.getByRole('button', { name: 'Empresas e fontes' }).click();
+  await expect(page.getByLabel('Exibir empresas')).toHaveValue('active');
+  await expect(page.getByLabel('Empresa do Alterdata')).toBeDisabled();
+  await page.getByLabel('Exibir empresas').selectOption('all');
   await page.getByLabel('Empresa do Alterdata').selectOption('42');
   await expect(page.getByText('accounting.entries00042')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeDisabled();
   await page.getByRole('button', { name: 'Atualizar atividade', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: '1 empresas confirmadas ativas' })).toBeVisible();
+  await page.getByLabel('Exibir empresas').selectOption('active');
+  await expect(page.getByLabel('Empresa do Alterdata').locator('option')).toHaveCount(2);
+  await expect(page.getByLabel('Empresa do Alterdata').locator('option').filter({ hasText: /Empresa inativa|Empresa vencida/ })).toHaveCount(0);
+  await page.getByLabel('Buscar empresa').fill('inativa');
+  await expect(page.getByLabel('Empresa do Alterdata')).toBeDisabled();
+  await page.getByLabel('Buscar empresa').fill('');
   await expect(page.getByLabel('Credencial no Cofre').locator('option').filter({ hasText: 'Provider OAuth' })).toHaveCount(0);
   await page.getByLabel('Empresa do Alterdata').selectOption('42');
   await expect(page.getByText(/Atividade confirmada pelo provedor/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeEnabled();
   await expectAccessible(page);
+  await page.clock.fastForward(901000);
+  await expect(page.getByLabel('Empresa do Alterdata')).toBeDisabled();
+  await expect(page.getByText(/A confirmação de atividade venceu/)).toBeVisible();
+});
+
+test('cofre mostra apenas referencias ativas e fica vazio apos revogar a ultima', async ({ page }) => {
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Concluir configuração' }).click();
+  await page.getByRole('button', { name: 'Conectar fonte' }).click();
+  await page.getByRole('tab', { name: 'Catálogo' }).click();
+  await page.getByRole('button', { name: 'Adicionar', exact: true }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Adicionar conexão' }).click();
+  await page.getByRole('button', { name: 'Cofre de credenciais' }).click();
+  for (const label of ['Referencia antiga', 'Referencia vigente']) {
+    await page.getByRole('button', { name: 'Adicionar credencial' }).click();
+    await page.getByLabel('Nome da credencial').fill(label);
+    await page.getByLabel('Valor da credencial').fill('synthetic-secret');
+    await page.getByRole('button', { name: 'Salvar no cofre' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await page.getByRole('row').filter({ hasText: 'Referencia antiga' }).getByRole('button', { name: 'Revogar', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Revogar credencial' }).click();
+  await expect(page.getByRole('cell').filter({ hasText: 'Referencia antiga' })).toHaveCount(0);
+  await expect(page.getByRole('cell').filter({ hasText: 'Referencia vigente' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Revogada', exact: true })).toHaveCount(0);
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Revogar', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Revogar credencial' }).click();
+  await expect(page.getByRole('heading', { name: 'Nenhuma credencial ativa' })).toBeVisible();
 });
 
 test('preserva navegação, configurações e interface responsiva no celular', async ({ page }) => {
