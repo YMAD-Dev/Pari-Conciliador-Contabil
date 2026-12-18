@@ -12,6 +12,8 @@ from pari_models.accounting import (
 from pari_core.packages import MANIFEST_FIELDS, REQUIRED_GATES, PackageError, create_package, safe_relative_path, verify_package
 from pari_core.validation import eligible_companies, validate_bank_balance, validate_entry
 from pari_sdk.contracts import ConnectorContext, ConnectorError, SyncPage
+from pari_sdk.contracts import CredentialRef
+from pari_sdk.adapters.nibo import NIBO_CAPABILITY, NiboFinancialConnector
 from pari_sdk.manifest import FIELDS, ConnectorManifest, ConnectorRegistry
 from pari_sdk.validation import require_permission, validate_eligibility_response, validate_sync_page
 
@@ -146,6 +148,96 @@ class SdkTest(unittest.TestCase):
         for decisions, identities, provider_id, now in invalid:
             with self.subTest(decisions=decisions, identities=identities, now=now), self.assertRaises(ConnectorError):
                 validate_eligibility_response(decisions, identities, provider_id=provider_id, now=now)
+
+
+class NiboConnectorTest(unittest.TestCase):
+    class Transport:
+        def __init__(self, pages):
+            self.pages = list(pages)
+            self.calls = []
+
+        def get_json(self, context, **request):
+            self.calls.append((context, request))
+            if not self.pages:
+                return {"items": []}
+            page = self.pages.pop(0)
+            if isinstance(page, Exception):
+                raise page
+            return page
+
+    def context(self, **changes):
+        base = ConnectorContext(
+            organization_id="org-demo", company_ids=frozenset({"company-demo"}),
+            instance_id="nibo-instance", granted_permissions=frozenset({"financial.read"}),
+            credential_refs=(CredentialRef(id="nibo-api-credential"),),
+        )
+        return replace(base, **changes)
+
+    def record(self, **changes):
+        return {"scheduleId": "schedule-001", "type": "Debit", "dueDate": "2026-01-31", "value": 123.45} | changes
+
+    def test_nibo_pages_normalize_titles_without_receiving_secret(self):
+        transport = self.Transport([
+            {"items": [self.record(), self.record(scheduleId="schedule-002", type="Credit")]},
+            {"items": [self.record(scheduleId="schedule-003")]},
+        ])
+        connector = NiboFinancialConnector(transport, page_size=2)
+        first = connector.synchronize(self.context(), capability=NIBO_CAPABILITY, cursor=None)
+        second = connector.synchronize(self.context(), capability=NIBO_CAPABILITY, cursor=first.next_cursor)
+        self.assertEqual(first.next_cursor, "2")
+        self.assertIsNone(second.next_cursor)
+        self.assertEqual(first.records[0].amount.minor_units, 12345)
+        self.assertEqual(first.records[0].direction, "payable")
+        self.assertEqual(first.records[1].direction, "receivable")
+        self.assertEqual(first.records[0].provenance[0].external_id, "schedule-001")
+        call_context, request = transport.calls[0]
+        self.assertEqual(call_context.credential_refs, (CredentialRef(id="nibo-api-credential"),))
+        self.assertEqual(request["credential_header"], "ApiToken")
+        self.assertEqual(request["origin"], "https://api.nibo.com.br")
+        self.assertEqual(request["path"], "/empresas/v1/schedules")
+        self.assertEqual(request["query"], {"$orderby": "dueDate", "$skip": "0", "$top": "2"})
+        self.assertNotIn("secret-value", repr(request))
+        self.assertEqual(transport.calls[1][1]["query"]["$skip"], "2")
+
+    def test_permissions_company_scope_and_capability_fail_closed(self):
+        transport = self.Transport([])
+        connector = NiboFinancialConnector(transport)
+        with self.assertRaises(ConnectorError):
+            connector.synchronize(replace(self.context(), granted_permissions=frozenset()), capability=NIBO_CAPABILITY, cursor=None)
+        with self.assertRaises(ConnectorError):
+            connector.synchronize(self.context(), capability="financial.write", cursor=None)
+        with self.assertRaises(ConnectorError):
+            connector.synchronize(replace(self.context(), company_ids=frozenset()), capability=NIBO_CAPABILITY, cursor=None)
+        with self.assertRaises(ConnectorError):
+            connector.synchronize(self.context(), capability=NIBO_CAPABILITY, cursor="-1")
+        self.assertEqual(transport.calls, [])
+
+    def test_duplicate_upstream_identifiers_block_the_page(self):
+        duplicate = self.record()
+        connector = NiboFinancialConnector(self.Transport([{"items": [duplicate, duplicate]}]), page_size=2)
+        with self.assertRaises(ConnectorError) as caught:
+            connector.synchronize(self.context(), capability=NIBO_CAPABILITY, cursor=None)
+        self.assertEqual(caught.exception.code, "DUPLICATE_UPSTREAM_RECORD")
+
+    def test_normalization_rejects_ambiguous_amounts_and_malformed_source(self):
+        connector = NiboFinancialConnector(self.Transport([]))
+        context = self.context()
+        for changes in ({"value": 1.005}, {"value": True}, {"value": 0},
+                        {"type": "unknown"}, {"dueDate": "31/01/2026"}, {"scheduleId": ""}):
+            with self.subTest(changes=changes), self.assertRaises(ConnectorError):
+                connector.normalize(self.record(**changes), context)
+
+    def test_upstream_errors_are_sanitized(self):
+        connector = NiboFinancialConnector(self.Transport([RuntimeError("token=do-not-leak")]))
+        with self.assertRaises(ConnectorError) as caught:
+            connector.health(self.context())
+        self.assertEqual(caught.exception.code, "UPSTREAM_UNAVAILABLE")
+        self.assertNotIn("do-not-leak", str(caught.exception))
+
+    def test_page_size_is_capped_by_documented_api_limit(self):
+        for page_size in (0, 501, True):
+            with self.subTest(page_size=page_size), self.assertRaises(ValueError):
+                NiboFinancialConnector(self.Transport([]), page_size=page_size)
 
     def test_normalized_contract_scope_and_instance(self):
         valid = SyncPage(records=(company(),), next_cursor=None)

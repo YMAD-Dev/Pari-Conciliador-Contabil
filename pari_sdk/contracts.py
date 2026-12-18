@@ -168,6 +168,14 @@ class CredentialBroker(Protocol):
     def authorize_reference(self, reference: CredentialRef, *, instance_id: str, operation: str) -> bool: ...
 
 
+class AuthorizedJsonTransport(Protocol):
+    """Host transport resolves a vault reference without exposing the secret to a connector."""
+    def get_json(self, context: ConnectorContext, *, credential: CredentialRef,
+                 credential_header: str, origin: str, path: str,
+                 query: Mapping[str, str], timeout_seconds: float,
+                 max_response_bytes: int) -> Mapping[str, JsonValue]: ...
+
+
 @dataclass(frozen=True, kw_only=True)
 class DeploymentProfile:
     schema_version: str

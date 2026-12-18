@@ -10,6 +10,8 @@ Registro aceita múltiplas instâncias com contextos separados. Permissões não
 
 `validate_sync_page` valida versão canônica, tipos recursivos, organização, empresas e instância de origem. É obrigatório chamar essa barreira após normalizar respostas de processos externos. Paginação e limites de lote precisam ser aplicados pelo host futuro. Identidade estável do fato permanece independente da versão de regras e do cursor para evitar duplicidade ao reprocessar.
 
+O adaptador experimental `pari_sdk.adapters.nibo.NiboFinancialConnector` normaliza agendamentos financeiros via `AuthorizedJsonTransport`. O protocolo transporta uma referência de credencial, não o segredo. O adaptador ainda não está conectado ao host do Studio nem foi validado contra conta Nibo; não é suporte operacional anunciado. Veja [estado das integrações](INTEGRACOES.md).
+
 Erros estruturados usam código e indicação de retentativa; a mensagem não transporta resposta bruta, URL privada, token ou conteúdo de certificado. Auditoria usa IDs de evento/instância/empresa/correlação e resultado. Implementação de transporte e persistência da auditoria são futuras.
 
 ## Execução de terceiros

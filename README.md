@@ -25,6 +25,7 @@ O projeto é composto por:
 - Modelos canônicos com valores monetários em centavos inteiros e proveniência explícita.
 - Validação inicial de partidas simples e compostas e de saldos bancários.
 - Contratos de conectores, controle de permissões e validação de respostas de elegibilidade.
+- Adaptador experimental Nibo para normalizar agendamentos financeiros, com transporte seguro do host ainda pendente.
 - Criação e verificação de pacotes locais com inventário e hashes dos arquivos.
 - Interface desktop com configuração inicial, demonstração sintética, central de conectores e armazenamento SQLite local.
 - Cofre local de credenciais protegido pelo recurso de armazenamento seguro do sistema operacional.
@@ -140,4 +141,5 @@ Distribuído sob a licença [Apache 2.0](LICENSE). Consulte também [docs/LICENC
 - [Roadmap](docs/ROADMAP.md)
 - [Arquitetura](docs/ARQUITETURA.md)
 - [SDK e conectores](docs/SDK.md)
+- [Estado e limites das integrações](docs/INTEGRACOES.md)
 - [Segurança](docs/SEGURANCA.md)
