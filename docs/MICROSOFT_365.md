@@ -1,0 +1,17 @@
+# Microsoft 365 — plano de conector opcional
+
+Estado: arquitetura pesquisada; conector, autenticação e interface ainda não implementados nem homologados. SharePoint Online e OneDrive serão fontes e destinos por instâncias independentes dos contratos genéricos. O core não importa Microsoft Graph.
+
+Desktop: aplicativo cliente público, autenticação delegada pela interface com fluxo de código e PKCE, sem segredo de aplicativo embutido. Operação autônoma: registro organizacional administrado e autenticação da aplicação em processo apropriado, com segredo/certificado no cofre e concessões restritas. Registrar requisitos de consentimento e revogação na configuração. Referências: [tipos de cliente](https://learn.microsoft.com/en-us/entra/identity-platform/msal-client-applications) e [fluxos MSAL](https://learn.microsoft.com/en-us/entra/identity-platform/msal-authentication-flows).
+
+Preferir escopos Selected por site/biblioteca/pasta quando aplicáveis. Essas permissões exigem consentimento e concessão explícita ao recurso; escolher o escopo não autoriza automaticamente o acesso. Descoberta ampla e busca de sites podem exigir permissões diferentes; nesse caso a interface deverá oferecer recursos previamente concedidos e informar a limitação, sem elevar automaticamente o tenant inteiro. Matriz de compatibilidade por operação deve ser validada na implementação. [Permissões Selected](https://learn.microsoft.com/en-us/graph/permissions-selected-overview).
+
+Configuração gráfica: organização/tenant quando necessário, registro de aplicativo, método de autenticação, seleção de site, biblioteca e pasta, mapeamento de empresas, origem/destino/ambos, leitura/escrita, nomes, sincronização, conflitos e versões. IDs de recursos, domínio e identidade são configuração privada de runtime; nenhum valor é fixado no código. Tokens ficam em cofre; teste de conexão inclui operações efetivamente autorizadas, renovação e revogação.
+
+Entrada: navegação paginada após autenticação, descoberta autorizada de bibliotecas, indexação recursiva, metadados, download, versões, ETag, deduplicação, proveniência e cursor incremental onde suportado. Cursors `nextLink`/`deltaLink` são opacos e vinculados ao host autorizado; não aceitar URLs arbitrárias de configuração como destino autenticado. [Visão geral de delta](https://learn.microsoft.com/en-us/graph/delta-query-overview).
+
+Saída: pastas versionadas, uploads com conflito explícito, sessões retomáveis para arquivos grandes, retry limitado, tratamento de rate limit e conferência de hash/tamanho/versão retornada. Uma sessão de upload recebe uma URL pré-autorizada: não reenviar automaticamente o cabeçalho bearer do Graph para outro host. Validar suporte de permissões por endpoint, pois a documentação de upload apresenta uma matriz própria. [Sessões de upload](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0).
+
+Nunca apagar documentos remotos automaticamente sem política de retenção explicitamente autorizada. Arquivos da fonte mantêm sua versão e origem; saídas nunca substituem resultados silenciosamente. O banco operacional ativo permanece local fora da pasta sincronizada.
+
+Homologação futura: consentimento mínimo, site concedido/não concedido, token expirado/revogado, paginação, delta, 429, perda de rede, upload retomado, conflito de versão, confirmação remota e preservação do pacote local. Nenhum tenant foi acessado durante este estudo. Fontes oficiais consultadas em 17/12/2026; revalidar comportamento no início da implementação.

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=75,<82"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pari-core"
+version = "0.1.0.dev0"
+description = "Fundação universal para conciliação contábil auditável"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+
+[project.scripts]
+pari = "pari_core.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["pari_core*", "pari_models*", "pari_sdk*"]

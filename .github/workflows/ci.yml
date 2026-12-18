@@ -1,0 +1,43 @@
+name: Verificações
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Núcleo Python
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Testes unitários
+        run: python -m unittest discover -s tests -v
+      - name: Compilação
+        run: python -m compileall -q pari_core pari_models pari_sdk
+
+  studio:
+    name: Studio desktop
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/studio/package-lock.json
+      - run: npm ci
+      - name: Verificação TypeScript e build
+        run: npm run build
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install chromium
+      - name: Testes de interface
+        run: npm run test:desktop

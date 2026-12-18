@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pari — manifesto de conector v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "name", "version", "author", "license", "sdk_major", "category", "entry_point", "capabilities", "configuration_schema", "authentication", "required_permissions", "dependencies", "integrity", "distribution"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 256},
+    "version": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
+    "author": {"type": "string", "minLength": 1, "maxLength": 256},
+    "license": {"type": "string", "minLength": 1, "maxLength": 256},
+    "sdk_major": {"const": 1, "type": "integer"},
+    "category": {"enum": ["accounting", "company-directory", "customer-eligibility", "financial", "banking", "document-repository", "output-repository", "fiscal", "certificate", "certificate-password", "payroll", "ai", "notification", "accounting-export"]},
+    "entry_point": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$"},
+    "capabilities": {"$ref": "#/$defs/stringList"},
+    "configuration_schema": {"type": "object", "required": ["type", "additionalProperties"], "properties": {"type": {"const": "object"}, "additionalProperties": {"const": false}}},
+    "authentication": {"$ref": "#/$defs/stringList"},
+    "required_permissions": {"$ref": "#/$defs/stringList"},
+    "dependencies": {"$ref": "#/$defs/stringList"},
+    "integrity": {"type": "object", "additionalProperties": false, "required": ["algorithm", "digest"], "properties": {"algorithm": {"const": "sha256"}, "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+    "distribution": {"enum": ["public", "private"]}
+  },
+  "$defs": {"stringList": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}}
+}

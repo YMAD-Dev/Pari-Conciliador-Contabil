@@ -1,0 +1,306 @@
+"""Estado local do Studio e operações determinísticas da fundação portátil."""
+from datetime import date, datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+from uuid import uuid4
+
+from pari_models.accounting import Company, FiscalIdentity, Money, Provenance
+from pari_sdk.contracts import ConnectorContext, SyncPage
+from pari_sdk.manifest import ConnectorManifest, ConnectorRegistry
+from pari_sdk.validation import validate_sync_page
+from .validation import validate_bank_balance
+
+
+class AppError(ValueError):
+    """Somente mensagens públicas e acionáveis atravessam a fronteira do Studio."""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def exact_keys(payload: object, required: set[str], optional: set[str] = frozenset()) -> dict:
+    if not isinstance(payload, dict) or not required <= payload.keys() or set(payload) - required - optional:
+        raise AppError("Os campos enviados não correspondem à operação solicitada.")
+    return payload
+
+
+def clean_text(value: object, *, maximum: int = 80) -> str:
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= maximum or any(ord(c) < 32 for c in value):
+        raise AppError("Preencha o nome com um texto válido.")
+    return value.strip()
+
+
+def synthetic_manifest(kind: str) -> dict:
+    if kind not in {"demo.accounting", "demo.documents"}:
+        raise AppError("Este conector não está disponível para instalação.")
+    accounting = kind == "demo.accounting"
+    return {
+        "schema_version": "1.0.0", "id": kind,
+        "name": "Contabilidade demonstrativa" if accounting else "Documentos demonstrativos",
+        "version": "1.0.0", "author": "Projeto Pari", "license": "Apache-2.0", "sdk_major": 1,
+        "category": "accounting" if accounting else "document-repository",
+        "entry_point": "pari_core.local_app:SyntheticConnector",
+        "capabilities": ["companies.read", "accounting.read"] if accounting else ["documents.browse"],
+        "configuration_schema": {"type": "object", "additionalProperties": False,
+                                 "properties": {"sample_size": {"type": "integer", "minimum": 1, "maximum": 3}}},
+        "authentication": [], "required_permissions": ["synthetic.read"], "dependencies": [],
+        # Integridade do descritor interno, não de pacote externo de código executável.
+        "integrity": {"algorithm": "sha256", "digest": hashlib.sha256(kind.encode()).hexdigest()},
+        "distribution": "public",
+    }
+
+
+class LocalApplication:
+    def __init__(self, directory: Path):
+        self.directory = directory.resolve()
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(self.directory / "pari.sqlite3", isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute("PRAGMA trusted_schema = OFF")
+        self.db.execute("PRAGMA journal_mode = WAL")
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if version not in {0, 1}:
+            raise AppError("Esta base foi criada por uma versão mais recente do Pari.")
+        self.db.executescript("""
+          CREATE TABLE IF NOT EXISTS preferences (
+            id INTEGER PRIMARY KEY CHECK(id=1), workspace_name TEXT NOT NULL,
+            default_year INTEGER NOT NULL, onboarding_complete INTEGER NOT NULL,
+            demo_loaded INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 1
+          );
+          CREATE TABLE IF NOT EXISTS connector_instances (
+            id TEXT PRIMARY KEY, connector_id TEXT NOT NULL, label TEXT NOT NULL,
+            manifest TEXT NOT NULL, enabled INTEGER NOT NULL,
+            sample_size INTEGER NOT NULL DEFAULT 3, state TEXT NOT NULL,
+            last_tested TEXT, last_result TEXT, created_at TEXT NOT NULL
+          );
+          CREATE TABLE IF NOT EXISTS audit_events (
+            id TEXT PRIMARY KEY, operation TEXT NOT NULL, resource_id TEXT NOT NULL,
+            outcome TEXT NOT NULL, created_at TEXT NOT NULL
+          );
+          PRAGMA user_version=1;
+        """)
+        self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
+
+    def close(self):
+        self.db.close()
+
+    def audit(self, operation: str, resource_id: str, outcome: str = "success"):
+        self.db.execute("INSERT INTO audit_events VALUES(?,?,?,?,?)", (str(uuid4()), operation, resource_id, outcome, now()))
+
+    def preferences(self) -> dict:
+        row = dict(self.db.execute("SELECT workspace_name, default_year, onboarding_complete, demo_loaded, revision FROM preferences WHERE id=1").fetchone())
+        row["onboarding_complete"] = bool(row["onboarding_complete"])
+        row["demo_loaded"] = bool(row["demo_loaded"])
+        return row
+
+    def _save_preferences(self, payload: dict, *, setup: bool) -> dict:
+        required = {"workspace_name", "default_year", "mode"} if setup else {"workspace_name", "default_year", "expected_revision"}
+        exact_keys(payload, required)
+        name = clean_text(payload["workspace_name"])
+        year = payload["default_year"]
+        if type(year) is not int or not 2000 <= year <= date.today().year + 1:
+            raise AppError("Escolha um exercício entre 2000 e o próximo ano.")
+        current = self.preferences()
+        if setup:
+            if current["onboarding_complete"]:
+                raise AppError("A configuração inicial já foi concluída. Use as configurações.")
+            if payload["mode"] not in {"empty", "demo"}:
+                raise AppError("Escolha como deseja começar.")
+            demo = int(payload["mode"] == "demo")
+            self.db.execute("UPDATE preferences SET workspace_name=?, default_year=?, onboarding_complete=1, demo_loaded=?, revision=revision+1 WHERE id=1", (name, year, demo))
+        else:
+            if type(payload["expected_revision"]) is not int:
+                raise AppError("Atualize a tela antes de salvar.")
+            changed = self.db.execute("UPDATE preferences SET workspace_name=?, default_year=?, revision=revision+1 WHERE id=1 AND revision=?", (name, year, payload["expected_revision"])).rowcount
+            if not changed:
+                raise AppError("As preferências mudaram em outra tela. Atualize antes de salvar.")
+        self.audit("setup.completed" if setup else "preferences.updated", "workspace")
+        return self.bootstrap()
+
+    def instances(self) -> list[dict]:
+        result = []
+        for row in self.db.execute("SELECT * FROM connector_instances ORDER BY created_at, id"):
+            item = dict(row)
+            item["manifest"] = json.loads(item["manifest"])
+            item["enabled"] = bool(item["enabled"])
+            result.append(item)
+        return result
+
+    def bootstrap(self) -> dict:
+        preferences = self.preferences()
+        return {"preferences": preferences, "catalog": [synthetic_manifest(k) for k in ("demo.accounting", "demo.documents")],
+                "instances": self.instances(), "dashboard": self.dashboard(preferences["demo_loaded"], preferences["default_year"]),
+                "storage": {"mode": "local", "schema_version": 1},
+                "audit_count": self.db.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]}
+
+    @staticmethod
+    def dashboard(loaded: bool, year: int) -> dict:
+        if not loaded:
+            return {"synthetic": False, "companies": [], "transactions": [], "reconciliations": [], "opening_minor": None, "closing_minor": None}
+        return {"synthetic": True,
+                "companies": [{"id": "demo-horizonte", "name": "Horizonte Serviços", "initials": "HS"},
+                              {"id": "demo-aurora", "name": "Aurora Comércio", "initials": "AC"},
+                              {"id": "demo-vertice", "name": "Vértice Consultoria", "initials": "VC"}],
+                "opening_minor": 300000, "closing_minor": 720000,
+                "transactions": [
+                    {"id": "demo-t1", "date": f"{year}-01-05", "description": "Recebimento de serviços", "amount_minor": 450000, "kind": "Entrada"},
+                    {"id": "demo-t2", "date": f"{year}-01-08", "description": "Pagamento a fornecedor", "amount_minor": -185000, "kind": "Saída"},
+                    {"id": "demo-t3", "date": f"{year}-01-12", "description": "Recebimento de contrato", "amount_minor": 320000, "kind": "Entrada"},
+                    {"id": "demo-t4", "date": f"{year}-01-16", "description": "Despesa de ocupação", "amount_minor": -120000, "kind": "Saída"},
+                    {"id": "demo-t5", "date": f"{year}-01-20", "description": "Pagamento de serviços", "amount_minor": -45000, "kind": "Saída"}],
+                "reconciliations": [
+                    {"id": "demo-r1", "company": "Horizonte Serviços", "initials": "HS", "period": f"01/{year}", "records": 5, "state": "ready", "label": "Pronta para conferir"},
+                    {"id": "demo-r2", "company": "Aurora Comércio", "initials": "AC", "period": f"01/{year}", "records": 0, "state": "empty", "label": "Exemplo sem documentos"},
+                    {"id": "demo-r3", "company": "Vértice Consultoria", "initials": "VC", "period": f"01/{year}", "records": 0, "state": "empty", "label": "Exemplo sem documentos"}]}
+
+    def install_connector(self, payload: dict) -> dict:
+        exact_keys(payload, {"connector_id", "label", "sample_size"})
+        descriptor = synthetic_manifest(payload["connector_id"])
+        parsed = ConnectorManifest.parse(descriptor)
+        label = clean_text(payload["label"])
+        size = payload["sample_size"]
+        if type(size) is not int or not 1 <= size <= 3:
+            raise AppError("Escolha entre uma e três empresas demonstrativas.")
+        identifier = str(uuid4())
+        registry = ConnectorRegistry()
+        registry.register(parsed, ConnectorContext(organization_id="demo-workspace", company_ids=frozenset({"demo-horizonte"}), instance_id=identifier,
+                                                   granted_permissions=frozenset({"synthetic.read"})))
+        self.db.execute("INSERT INTO connector_instances VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (identifier, parsed.id, label, json.dumps(descriptor), 1, size, "not_tested", None, None, now()))
+        self.audit("connector.installed", identifier)
+        return self.bootstrap()
+
+    def instance(self, identifier: object) -> dict:
+        if not isinstance(identifier, str):
+            raise AppError("Selecione uma instância válida.")
+        rows = [item for item in self.instances() if item["id"] == identifier]
+        if not rows:
+            raise AppError("A instância não foi localizada. Atualize a lista.")
+        return rows[0]
+
+    def mutate_connector(self, operation: str, payload: dict) -> dict:
+        expected = {"id", "enabled"} if operation == "connector.toggle" else {"id", "label", "sample_size"} if operation == "connector.configure" else {"id"}
+        exact_keys(payload, expected)
+        item = self.instance(payload["id"])
+        if operation == "connector.toggle":
+            if type(payload["enabled"]) is not bool:
+                raise AppError("O estado da conexão deve ser explícito.")
+            self.db.execute("UPDATE connector_instances SET enabled=? WHERE id=?", (int(payload["enabled"]), item["id"]))
+        elif operation == "connector.configure":
+            label = clean_text(payload["label"])
+            size = payload["sample_size"]
+            if type(size) is not int or not 1 <= size <= 3:
+                raise AppError("Escolha entre uma e três empresas demonstrativas.")
+            self.db.execute("UPDATE connector_instances SET label=?, sample_size=?, state='not_tested', last_tested=NULL, last_result=NULL WHERE id=?", (label, size, item["id"]))
+        elif operation == "connector.remove":
+            self.db.execute("DELETE FROM connector_instances WHERE id=?", (item["id"],))
+        else:
+            raise AppError("Operação de conector indisponível.")
+        self.audit(operation, item["id"])
+        return self.bootstrap()
+
+    def test_connector(self, payload: dict) -> dict:
+        exact_keys(payload, {"id"})
+        item = self.instance(payload["id"])
+        if not item["enabled"]:
+            raise AppError("Habilite a instância antes de testar a conexão.")
+        # Apenas implementações internas determinadas em código; nenhum entry point é importado.
+        synthetic_manifest(item["connector_id"])
+        entity = Company(id="demo-horizonte", organization_id="demo-workspace", company_id="demo-horizonte", name="Horizonte Serviços (demonstração)",
+                         fiscal_identity=FiscalIdentity(country="ZZ", scheme="synthetic", value="demo-001", verified=True),
+                         provenance=(Provenance(connector_id=item["connector_id"], instance_id=item["id"], external_id="demo-external-001",
+                                                source_document_id="demo-source", locator="registro sintético 1", sha256="a" * 64,
+                                                observed_at=datetime.now(timezone.utc)),))
+        validate_sync_page(SyncPage(records=(entity,), next_cursor=None), ConnectorContext(
+            organization_id="demo-workspace", company_ids=frozenset({"demo-horizonte"}), instance_id=item["id"], granted_permissions=frozenset({"synthetic.read"})))
+        self.db.execute("UPDATE connector_instances SET state='healthy', last_tested=?, last_result=? WHERE id=?", (now(), "Contrato sintético e permissões conferidos. Nenhuma API externa consultada.", item["id"]))
+        self.audit("connector.tested", item["id"])
+        return self.bootstrap()
+
+    def inspect_manifest(self, payload: dict) -> dict:
+        exact_keys(payload, {"manifest"})
+        descriptor = payload["manifest"]
+        if not isinstance(descriptor, dict):
+            raise AppError("O arquivo não contém um manifesto válido.")
+        parsed = ConnectorManifest.parse(descriptor)
+        return {"id": parsed.id, "name": parsed.name, "version": parsed.version,
+                "distribution": parsed.distribution, "capabilities": sorted(parsed.capabilities),
+                "permissions": sorted(parsed.required_permissions), "executable": False,
+                "message": "Manifesto compatível. A instalação de código externo aguarda o isolamento de conectores; nenhum código foi executado."}
+
+    def export_profile(self, payload: dict) -> dict:
+        exact_keys(payload, set())
+        preferences = self.preferences()
+        # Lista positiva explícita: nenhum caminho, senha, referência de cofre ou ID privado de instância.
+        return {"schema_version": "1.0.0", "preferences": {"workspace_name": preferences["workspace_name"], "default_year": preferences["default_year"]},
+                "connector_templates": [{"connector_id": item["connector_id"], "label": item["label"], "sample_size": item["sample_size"], "enabled": False}
+                                        for item in self.instances() if item["manifest"]["distribution"] == "public"]}
+
+    def import_profile(self, payload: dict) -> dict:
+        exact_keys(payload, {"profile"})
+        profile = exact_keys(payload["profile"], {"schema_version", "preferences", "connector_templates"})
+        if profile["schema_version"] != "1.0.0" or not isinstance(profile["connector_templates"], list) or len(profile["connector_templates"]) > 20:
+            raise AppError("Versão ou tamanho de perfil incompatível.")
+        preferences = exact_keys(profile["preferences"], {"workspace_name", "default_year"})
+        name = clean_text(preferences["workspace_name"])
+        year = preferences["default_year"]
+        if type(year) is not int or not 2000 <= year <= date.today().year + 1:
+            raise AppError("O exercício do perfil é inválido.")
+        templates = []
+        for item in profile["connector_templates"]:
+            exact_keys(item, {"connector_id", "label", "sample_size", "enabled"})
+            synthetic_manifest(item["connector_id"])
+            clean_text(item["label"])
+            if item["enabled"] is not False or type(item["sample_size"]) is not int or not 1 <= item["sample_size"] <= 3:
+                raise AppError("Perfis importados devem conter conexões desabilitadas e configurações válidas.")
+            templates.append(item)
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self.db.execute("UPDATE preferences SET workspace_name=?, default_year=?, revision=revision+1 WHERE id=1", (name, year))
+            for template in templates:
+                identifier = str(uuid4())
+                self.db.execute("INSERT INTO connector_instances VALUES(?,?,?,?,?,?,?,?,?,?)", (identifier, template["connector_id"], template["label"], json.dumps(synthetic_manifest(template["connector_id"])), 0, template["sample_size"], "not_tested", None, None, now()))
+            self.audit("profile.imported", "workspace")
+            self.db.execute("COMMIT")
+        except Exception:
+            self.db.execute("ROLLBACK")
+            raise
+        return self.bootstrap()
+
+    def dispatch(self, operation: str, payload: dict) -> dict:
+        if operation == "bootstrap":
+            exact_keys(payload, set())
+            return self.bootstrap()
+        if operation in {"setup.save", "settings.save"}:
+            return self._save_preferences(payload, setup=operation == "setup.save")
+        if operation in {"demo.load", "demo.clear"}:
+            exact_keys(payload, set())
+            self.db.execute("UPDATE preferences SET demo_loaded=?, revision=revision+1 WHERE id=1", (int(operation == "demo.load"),))
+            self.audit(operation, "synthetic-dataset")
+            return self.bootstrap()
+        if operation == "demo.validate":
+            exact_keys(payload, set())
+            if not self.preferences()["demo_loaded"]:
+                raise AppError("Carregue a demonstração antes de conferir os exemplos.")
+            data = self.dashboard(True, self.preferences()["default_year"])
+            passed = validate_bank_balance(Money(minor_units=data["opening_minor"]), tuple(Money(minor_units=t["amount_minor"]) for t in data["transactions"]), Money(minor_units=data["closing_minor"]))
+            self.audit(operation, "synthetic-dataset", "pass" if passed else "fail")
+            return {"status": "PASS" if passed else "FAIL", "synthetic": True, "records": len(data["transactions"]),
+                    "message": "Saldo inicial + cinco movimentos = saldo final. Exemplo sintético conferido pelo motor local."}
+        if operation == "connector.install":
+            return self.install_connector(payload)
+        if operation in {"connector.toggle", "connector.configure", "connector.remove"}:
+            return self.mutate_connector(operation, payload)
+        if operation == "connector.test":
+            return self.test_connector(payload)
+        if operation == "manifest.inspect":
+            return self.inspect_manifest(payload)
+        if operation == "profile.export":
+            return self.export_profile(payload)
+        if operation == "profile.import":
+            return self.import_profile(payload)
+        raise AppError("Esta operação não está disponível.")

@@ -1,0 +1,46 @@
+name: Relatar um problema
+description: Descreva um defeito reproduzível no Pari.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Não inclua dados de clientes, credenciais ou informações confidenciais. Para vulnerabilidades, consulte SECURITY.md."
+  - type: textarea
+    id: problem
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o resultado observado e o comportamento esperado.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Como reproduzir
+      description: Use dados fictícios e passos mínimos.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão e ambiente
+      placeholder: "Ex.: main, Windows 11, Python 3.12"
+    validations:
+      required: true
+  - type: dropdown
+    id: sprint
+    attributes:
+      label: Área ou sprint relacionada
+      options:
+        - Núcleo / SDK
+        - Pari Studio
+        - Sprint 02 — Conectores
+        - Documentação
+        - Outra / não sei
+    validations:
+      required: true
+  - type: input
+    id: estimate
+    attributes:
+      label: Estimativa para corrigir, se conhecida
+      placeholder: "Ex.: 2 h"

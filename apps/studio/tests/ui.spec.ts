@@ -1,0 +1,102 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const windowMocks = `(() => {
+  const demo = {
+    synthetic: true, opening_minor: 300000, closing_minor: 720000,
+    companies: [{id:'demo-a',name:'Horizonte Serviços',initials:'HS'}],
+    transactions: [{id:'demo-t1',date:'2026-01-05',description:'Recebimento de serviços',amount_minor:450000,kind:'Entrada'}],
+    reconciliations: [{id:'demo-r1',company:'Horizonte Serviços',initials:'HS',period:'01/2026',records:1,state:'ready',label:'Pronta para conferir'}],
+  };
+  const prefs = {workspace_name:'Meu espaço',default_year:new Date().getFullYear(),onboarding_complete:false,demo_loaded:false,revision:1};
+  const instance=[]; const catalog=[
+    {id:'demo.accounting',name:'Contabilidade demonstrativa',version:'1.0.0',category:'accounting',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['companies.read','accounting.read'],required_permissions:['synthetic.read']},
+    {id:'demo.documents',name:'Documentos demonstrativos',version:'1.0.0',category:'document-repository',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['documents.browse'],required_permissions:['synthetic.read']}
+  ];
+  let app;
+  const bootstrap=()=>({preferences:{...prefs},catalog,instances:instance.map(x=>({...x})),credentials:[],audit_count:0,
+    dashboard:prefs.demo_loaded?demo:{synthetic:false,companies:[],transactions:[],reconciliations:[],opening_minor:null,closing_minor:null},
+    native:{version:'0.1.0',vault_available:true,platform:'win32',storage:'Neste computador',packaged:false}});
+  window.pari={invoke:async(op,p={})=>{ try {
+    if(op==='app.snapshot')return {ok:true,data:bootstrap()};
+    if(op==='setup.save'){Object.assign(prefs,{workspace_name:p.workspace_name,default_year:p.default_year,onboarding_complete:true,demo_loaded:p.mode==='demo',revision:prefs.revision+1});}
+    if(op==='demo.load')prefs.demo_loaded=true;
+    if(op==='demo.clear')prefs.demo_loaded=false;
+    if(op==='demo.validate')return {ok:true,data:{status:'PASS',synthetic:true,records:1,message:'Saldo inicial e final conferidos.'}};
+    if(op==='connector.install'){const m=catalog.find(x=>x.id===p.connector_id);instance.push({id:'instance-1',connector_id:m.id,label:p.label,manifest:m,enabled:true,sample_size:p.sample_size,state:'not_tested',last_tested:null,last_result:null});}
+    if(op==='connector.toggle'){const i=instance.find(x=>x.id===p.id);i.enabled=p.enabled;}
+    if(op==='connector.test'){const i=instance.find(x=>x.id===p.id);i.state='healthy';i.last_tested=new Date().toISOString();i.last_result='Teste local concluído.';}
+    if(op==='connector.remove'){instance.splice(instance.findIndex(x=>x.id===p.id),1);}
+    if(op==='settings.save'){prefs.workspace_name=p.workspace_name;prefs.default_year=p.default_year;prefs.revision++;}
+    if(op==='profile.export-file')return {ok:true,data:{exported:true}};
+    if(op==='credential.challenge')return {ok:true,data:{status:'AVAILABLE'}};
+    if(op==='vault.store'||op==='vault.revoke'||op==='connector.configure'||op==='manifest.inspect-file'||op==='profile.import-file'||op==='profile.export-file')return {ok:true,data:{}};
+    return {ok:true,data:bootstrap()};
+  }catch{return {ok:false,error:'Operação de teste inválida.'}}}};
+  if(app)app.stop(); app=null;
+})();`;
+
+test.beforeEach(async ({ page }) => { await page.addInitScript(windowMocks); await page.goto('/'); });
+
+async function expectAccessible(page: import('@playwright/test').Page) {
+  const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  if (scan.violations.length) console.log(JSON.stringify(scan.violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => ({ target: node.target, summary: node.failureSummary })) }))));
+  expect(scan.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) }))).toEqual([]);
+}
+
+test('conclui onboarding sintético e confere saldos sem chamar fontes externas', async ({ page }) => {
+  await expectAccessible(page);
+  await page.getByLabel('Nome do espaço').fill('Equipe contábil');
+  await page.getByLabel('Exercício inicial').fill(String(new Date().getFullYear()));
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(page.getByText('Demonstração sintética', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Concluir configuração' }).click();
+  await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Conferir demonstração' }).click();
+  await expect(page.getByText('Exemplo sintético conferido.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Nenhum serviço externo')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/dashboard-desktop.png', fullPage: true });
+});
+
+test('instala, testa, desabilita e remove conexão demonstrativa', async ({ page }) => {
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Concluir configuração' }).click();
+  await page.getByRole('button', { name: 'Conectar fonte' }).click();
+  await page.getByRole('tab', { name: /Catálogo/ }).click();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Adicionar', exact: true }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Adicionar conexão' }).click();
+  await page.getByRole('button', { name: 'Testar conexão' }).click();
+  await expect(page.getByText('Teste aprovado')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('checkbox', { name: 'Habilitar Contabilidade demonstrativa' }).uncheck({ force: true });
+  await page.getByRole('button', { name: 'Remover Contabilidade demonstrativa' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remover conexão' }).click();
+  await expect(page.getByText('Minhas conexões vazia')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Suas fontes começam aqui' })).toBeVisible();
+});
+
+test('preserva navegação, configurações e interface responsiva no celular', async ({ page }) => {
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Concluir configuração' }).click();
+  await page.getByRole('button', { name: 'Configurações' }).click();
+  await page.getByLabel('Nome do espaço').fill('Escritório local');
+  await page.getByRole('button', { name: 'Salvar preferências' }).click();
+  await expect(page.getByRole('heading', { name: 'Configurações' })).toBeVisible();
+  await expectAccessible(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Abrir navegação' }).click();
+  await page.getByRole('button', { name: 'Integrações' }).click();
+  await expect(page.getByRole('heading', { name: 'Integrações' })).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: 'test-results/connectors-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Abrir navegação' }).click();
+  await page.getByRole('button', { name: 'Cofre de credenciais' }).click();
+  await expectAccessible(page);
+});

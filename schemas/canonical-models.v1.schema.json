@@ -1,0 +1,1269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pari — modelos canônicos v1",
+  "$defs": {
+    "Money": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minor_units": {
+          "type": "integer"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      },
+      "required": [
+        "minor_units",
+        "currency"
+      ]
+    },
+    "Provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "connector_id": {
+          "type": "string"
+        },
+        "instance_id": {
+          "type": "string"
+        },
+        "external_id": {
+          "type": "string"
+        },
+        "source_document_id": {
+          "type": "string"
+        },
+        "locator": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "connector_id",
+        "instance_id",
+        "external_id",
+        "source_document_id",
+        "locator",
+        "sha256",
+        "observed_at",
+        "source_version"
+      ]
+    },
+    "Entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance"
+      ]
+    },
+    "Organization": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "FiscalIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "country": {
+          "type": "string"
+        },
+        "scheme": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "verified": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "country",
+        "scheme",
+        "value",
+        "verified"
+      ]
+    },
+    "Company": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "fiscal_identity": {
+          "$ref": "#/$defs/FiscalIdentity"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "name",
+        "fiscal_identity"
+      ]
+    },
+    "CustomerEligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fiscal_identity": {
+          "$ref": "#/$defs/FiscalIdentity"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "inactive",
+            "unknown"
+          ]
+        },
+        "provider_id": {
+          "type": "string"
+        },
+        "checked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "valid_until": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fiscal_identity",
+        "status",
+        "provider_id",
+        "checked_at",
+        "valid_until"
+      ]
+    },
+    "ChartOfAccounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "version"
+      ]
+    },
+    "AccountingAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "chart_id": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "chart_id",
+        "code",
+        "name",
+        "active"
+      ]
+    },
+    "AccountingEntryComponent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "type": "string"
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "debit",
+            "credit"
+          ]
+        },
+        "amount": {
+          "$ref": "#/$defs/Money"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "account_id",
+        "side",
+        "amount",
+        "evidence_ids"
+      ]
+    },
+    "AccountingEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "posting_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "accrual_period": {
+          "type": "string"
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AccountingEntryComponent"
+          }
+        },
+        "bank_transaction_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "existing_entry_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "posting_date",
+        "accrual_period",
+        "components",
+        "bank_transaction_ids",
+        "existing_entry_id"
+      ]
+    },
+    "TrialBalance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "period": {
+          "type": "string"
+        },
+        "balances": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/Money"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "period",
+        "balances"
+      ]
+    },
+    "GeneralLedger": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "account_id": {
+          "type": "string"
+        },
+        "entry_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "account_id",
+        "entry_ids"
+      ]
+    },
+    "BankAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "institution": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "institution",
+        "branch",
+        "number",
+        "currency"
+      ]
+    },
+    "BankTransaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "bank_account_id": {
+          "type": "string"
+        },
+        "booked_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "amount": {
+          "$ref": "#/$defs/Money"
+        },
+        "description": {
+          "type": "string"
+        },
+        "occurrence_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "bank_account_id",
+        "booked_on",
+        "amount",
+        "description",
+        "occurrence_id"
+      ]
+    },
+    "FinancialTitle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "amount": {
+          "$ref": "#/$defs/Money"
+        },
+        "due_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "direction": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "amount",
+        "due_on",
+        "direction"
+      ]
+    },
+    "Payment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "amount": {
+          "$ref": "#/$defs/Money"
+        },
+        "paid_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "bank_transaction_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "amount",
+        "paid_on",
+        "bank_transaction_id"
+      ]
+    },
+    "Settlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "title_id": {
+          "type": "string"
+        },
+        "payment_id": {
+          "type": "string"
+        },
+        "amount": {
+          "$ref": "#/$defs/Money"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "title_id",
+        "payment_id",
+        "amount"
+      ]
+    },
+    "Provision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "title_id": {
+          "type": "string"
+        },
+        "accounting_entry_id": {
+          "type": "string"
+        },
+        "accrual_period": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "title_id",
+        "accounting_entry_id",
+        "accrual_period"
+      ]
+    },
+    "Tax": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "kind": {
+          "type": "string"
+        },
+        "amount": {
+          "$ref": "#/$defs/Money"
+        },
+        "included_in_total": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "kind",
+        "amount",
+        "included_in_total"
+      ]
+    },
+    "Withholding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "tax_id": {
+          "type": "string"
+        },
+        "amount": {
+          "$ref": "#/$defs/Money"
+        },
+        "obligation_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "tax_id",
+        "amount",
+        "obligation_id"
+      ]
+    },
+    "FiscalDocumentItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "total": {
+          "$ref": "#/$defs/Money"
+        },
+        "tax_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "total",
+        "tax_ids"
+      ]
+    },
+    "FiscalDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "document_type": {
+          "type": "string"
+        },
+        "fiscal_key": {
+          "type": "string"
+        },
+        "issued_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "total": {
+          "$ref": "#/$defs/Money"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FiscalDocumentItem"
+          }
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "document_type",
+        "fiscal_key",
+        "issued_on",
+        "total",
+        "items",
+        "status"
+      ]
+    },
+    "PayrollRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "employee_ref": {
+          "type": "string"
+        },
+        "accrual_period": {
+          "type": "string"
+        },
+        "documented_components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AccountingEntryComponent"
+          }
+        },
+        "detail_status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "employee_ref",
+        "accrual_period",
+        "documented_components",
+        "detail_status"
+      ]
+    },
+    "SourceDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "repository_id": {
+          "type": "string"
+        },
+        "resource_id": {
+          "type": "string"
+        },
+        "media_type": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "repository_id",
+        "resource_id",
+        "media_type",
+        "sha256",
+        "version"
+      ]
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "source_document_id": {
+          "type": "string"
+        },
+        "locator": {
+          "type": "string"
+        },
+        "rule_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "source_document_id",
+        "locator",
+        "rule_version"
+      ]
+    },
+    "ValidationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id",
+        "status",
+        "evidence_ids",
+        "message"
+      ]
+    },
+    "Reconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "fiscal_period": {
+          "type": "string"
+        },
+        "entry_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "validation_results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ValidationResult"
+          }
+        },
+        "accounting_status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "fiscal_period",
+        "entry_ids",
+        "validation_results",
+        "accounting_status"
+      ]
+    },
+    "WorkflowExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "reconciliation_id": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "rule_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "reconciliation_id",
+        "phase",
+        "status",
+        "rule_version"
+      ]
+    },
+    "ExportPackage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        },
+        "company_id": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        },
+        "reconciliation_id": {
+          "type": "string"
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "manifest_sha256": {
+          "type": "string"
+        },
+        "accounting_status": {
+          "type": "string"
+        },
+        "delivery_status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "organization_id",
+        "company_id",
+        "provenance",
+        "reconciliation_id",
+        "schema_version",
+        "revision",
+        "manifest_sha256",
+        "accounting_status",
+        "delivery_status"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Money"
+    },
+    {
+      "$ref": "#/$defs/Provenance"
+    },
+    {
+      "$ref": "#/$defs/Organization"
+    },
+    {
+      "$ref": "#/$defs/FiscalIdentity"
+    },
+    {
+      "$ref": "#/$defs/Company"
+    },
+    {
+      "$ref": "#/$defs/CustomerEligibility"
+    },
+    {
+      "$ref": "#/$defs/ChartOfAccounts"
+    },
+    {
+      "$ref": "#/$defs/AccountingAccount"
+    },
+    {
+      "$ref": "#/$defs/AccountingEntryComponent"
+    },
+    {
+      "$ref": "#/$defs/AccountingEntry"
+    },
+    {
+      "$ref": "#/$defs/TrialBalance"
+    },
+    {
+      "$ref": "#/$defs/GeneralLedger"
+    },
+    {
+      "$ref": "#/$defs/BankAccount"
+    },
+    {
+      "$ref": "#/$defs/BankTransaction"
+    },
+    {
+      "$ref": "#/$defs/FinancialTitle"
+    },
+    {
+      "$ref": "#/$defs/Payment"
+    },
+    {
+      "$ref": "#/$defs/Settlement"
+    },
+    {
+      "$ref": "#/$defs/Provision"
+    },
+    {
+      "$ref": "#/$defs/Tax"
+    },
+    {
+      "$ref": "#/$defs/Withholding"
+    },
+    {
+      "$ref": "#/$defs/FiscalDocumentItem"
+    },
+    {
+      "$ref": "#/$defs/FiscalDocument"
+    },
+    {
+      "$ref": "#/$defs/PayrollRecord"
+    },
+    {
+      "$ref": "#/$defs/SourceDocument"
+    },
+    {
+      "$ref": "#/$defs/Evidence"
+    },
+    {
+      "$ref": "#/$defs/ValidationResult"
+    },
+    {
+      "$ref": "#/$defs/Reconciliation"
+    },
+    {
+      "$ref": "#/$defs/WorkflowExecution"
+    },
+    {
+      "$ref": "#/$defs/ExportPackage"
+    }
+  ]
+}

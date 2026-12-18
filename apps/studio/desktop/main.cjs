@@ -1,0 +1,125 @@
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, session, Menu } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { NativeVault } = require('./vault.cjs');
+const { EngineBridge } = require('./bridge.cjs');
+
+app.setName('Pari');
+const developmentArgument = name => !app.isPackaged ? process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) : undefined;
+const testDirectory = developmentArgument('test-data-dir');
+const localBase = process.env.LOCALAPPDATA || app.getPath('appData');
+const dataDirectory = testDirectory ? path.resolve(testDirectory) : path.join(localBase, 'Pari', 'Studio');
+app.setPath('userData', dataDirectory);
+app.setPath('sessionData', path.join(dataDirectory, 'Chromium'));
+app.setAppUserModelId('org.pari.studio');
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'WidgetLayering');
+
+const backendOperations = new Set(['setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
+  'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test']);
+let engine;
+let vault;
+let mainWindow;
+let queue = Promise.resolve();
+
+function keysMatch(value, expected) {
+  return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join('|') === [...expected].sort().join('|');
+}
+
+async function readSelectedJson() {
+  const result = await dialog.showOpenDialog(mainWindow, { title: 'Selecionar arquivo JSON', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (result.canceled || result.filePaths.length !== 1) return null;
+  const selected = result.filePaths[0];
+  const stat = await fs.lstat(selected);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024) throw new Error('Selecione um arquivo JSON de até 256 KiB.');
+  return JSON.parse(await fs.readFile(selected, 'utf8'));
+}
+
+async function handle(operation, payload) {
+  if (operation === 'app.snapshot') {
+    if (!keysMatch(payload, [])) throw new Error('Solicitação inválida.');
+    return { ...(await engine.request('bootstrap')), native: { version: app.getVersion(), vault_available: await vault.available(),
+      platform: process.platform, storage: 'Dados salvos neste computador', packaged: app.isPackaged }, credentials: await vault.list() };
+  }
+  if (backendOperations.has(operation)) {
+    if (operation === 'connector.remove' && keysMatch(payload, ['id'])) {
+      const state = await engine.request('bootstrap');
+      if (!state.instances.some(item => item.id === payload.id)) throw new Error('A instância não está disponível.');
+      // Revogar antes de remover impede credencial órfã ativa em caso de interrupção.
+      await vault.revokeInstance(payload.id);
+    }
+    return engine.request(operation, payload);
+  }
+  if (operation === 'vault.store') {
+    if (!keysMatch(payload, ['label', 'value', 'instance_id'])) throw new Error('Dados da credencial inválidos.');
+    const state = await engine.request('bootstrap');
+    if (!state.instances.some(item => item.id === payload.instance_id && item.enabled)) throw new Error('Selecione uma instância habilitada para limitar o acesso à credencial.');
+    return vault.store(payload);
+  }
+  if (operation === 'vault.revoke') {
+    if (!keysMatch(payload, ['id']) || typeof payload.id !== 'string') throw new Error('Referência inválida.');
+    return vault.revoke(payload.id);
+  }
+  if (operation === 'manifest.inspect-file' || operation === 'profile.import-file') {
+    if (!keysMatch(payload, [])) throw new Error('Solicitação inválida.');
+    const selected = await readSelectedJson();
+    if (!selected) return { canceled: true };
+    return engine.request(operation === 'manifest.inspect-file' ? 'manifest.inspect' : 'profile.import',
+      operation === 'manifest.inspect-file' ? { manifest: selected } : { profile: selected });
+  }
+  if (operation === 'profile.export-file') {
+    if (!keysMatch(payload, [])) throw new Error('Solicitação inválida.');
+    const profile = await engine.request('profile.export');
+    const result = await dialog.showSaveDialog(mainWindow, { title: 'Exportar perfil sem credenciais', defaultPath: 'pari-perfil.json', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['showOverwriteConfirmation'] });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    // Não sobrescrever silenciosamente: confirmação nativa + criação exclusiva inicial.
+    let flags = 'wx';
+    try { await fs.access(result.filePath); flags = 'w'; } catch {}
+    await fs.writeFile(result.filePath, JSON.stringify(profile, null, 2), { encoding: 'utf8', flag: flags, mode: 0o600 });
+    return { exported: true };
+  }
+  throw new Error('Esta operação não está disponível.');
+}
+
+app.whenReady().then(async () => {
+  await fs.mkdir(dataDirectory, { recursive: true });
+  Menu.setApplicationMenu(null);
+  engine = new EngineBridge({ app, dataDirectory: path.join(dataDirectory, 'Database'), pythonPath: developmentArgument('engine-python') });
+  vault = new NativeVault(path.join(dataDirectory, 'Vault'), safeStorage);
+  const entry = path.join(__dirname, '../dist/index.html');
+  const allowedUrl = pathToFileURL(entry).href;
+  const isolatedSession = session.fromPartition('persist:pari-studio');
+  isolatedSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  isolatedSession.setPermissionCheckHandler(() => false);
+  isolatedSession.webRequest.onBeforeRequest((details, callback) => {
+    callback({ cancel: !['file:', 'data:', 'devtools:'].includes(new URL(details.url).protocol) });
+  });
+  mainWindow = new BrowserWindow({ title: 'Pari', width: 1440, height: 960, minWidth: 375, minHeight: 600,
+    backgroundColor: '#F4F6F9', show: !process.argv.includes('--hidden'), autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false,
+      sandbox: true, webSecurity: true, spellcheck: false, session: isolatedSession } });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, url) => { if (url !== allowedUrl) event.preventDefault(); });
+  mainWindow.webContents.on('will-attach-webview', event => event.preventDefault());
+  mainWindow.webContents.on('will-prevent-unload', event => event.preventDefault());
+  ipcMain.handle('pari:request', (event, request) => {
+    if (event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame || event.senderFrame.url !== allowedUrl) return { ok: false, error: 'Origem não autorizada.' };
+    if (!keysMatch(request, ['operation', 'payload']) || typeof request.operation !== 'string' || JSON.stringify(request).length > 256 * 1024) return { ok: false, error: 'Solicitação inválida ou muito grande.' };
+    const task = queue.then(async () => {
+      try { return { ok: true, data: await handle(request.operation, request.payload) }; }
+      catch (error) {
+        const safe = typeof error.message === 'string' && !/path|ENOENT|EPERM|JSON|Unexpected|Error:|SyntaxError/i.test(error.message);
+        return { ok: false, error: safe ? error.message : 'Não foi possível concluir a operação. Confira o arquivo, os dados e as permissões.' };
+      }
+    });
+    queue = task.catch(() => {});
+    return task;
+  });
+  await mainWindow.loadFile(entry);
+}).catch(() => {
+  dialog.showErrorBox('Pari', 'Não foi possível iniciar o aplicativo. Confira os arquivos da instalação e as permissões da pasta local.');
+  app.quit();
+});
+
+app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => engine?.close());
