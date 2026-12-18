@@ -8,6 +8,7 @@ A documentação pública do [ePlugin](https://eplugin.pack.alterdata.com.br/) d
 
 Este repositório não anuncia um conector Alterdata de leitura. Antes de implementar um adaptador, confirmar um contrato de leitura autorizado e homologar o schema na instalação de destino. Não usar escrita/RPA como substituto nem inferir a natureza de dados ou a convenção débito/crédito pelo nome ou pelo sinal sem validação.
 
+A descoberta abrangente de schemas PostgreSQL segue o contrato em [DESCOBERTA_POSTGRESQL.md](DESCOBERTA_POSTGRESQL.md). O core deverá inventariar todos os objetos visíveis, classificar candidatos por módulo e manter mapas por empresa no armazenamento privado da implantação. A documentação e o código públicos são reutilizáveis; inventários, schema de cliente e vínculos empresariais não são publicados.
 ## Diretório e elegibilidade
 
 O SDK público define `CompanyDirectoryProvider`, `CustomerEligibilityProvider` e a validação de respostas por identidade fiscal. O core não presume um fornecedor, não infere estado cadastral e não marca respostas sem origem como válidas. Cada implantação escolhe e autoriza seu provedor fora do core universal.
