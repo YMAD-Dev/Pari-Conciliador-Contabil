@@ -13,6 +13,7 @@
     "start": "electron .",
     "test:desktop": "playwright test",
     "test:e2e": "node tests/e2e.cjs",
+    "test:host": "node --test tests/nibo-transport.test.cjs",
     "package:desktop": "npm run build && node tools/package-desktop.mjs"
   },
   "devDependencies": {

@@ -47,3 +47,10 @@ Valores pessoais, folhas nominais, notas e lançamentos não são copiados para 
 - homologação real somente em instalação autorizada, sem usar dados de cliente nos testes públicos.
 
 A descoberta de catálogo, isoladamente, não comprova que todas as tabelas foram entendidas nem que seus dados foram extraídos corretamente. A conclusão exige cobertura explícita e revisão dos objetos ambíguos.
+
+
+## Status in Pari Sprint 02
+
+The SDK currently implements catalog enumeration, bounded existence checks for active companies whose fiscal identities have already been verified, and private local persistence of inventory and coverage snapshots. The Studio exposes configuration and read-only discovery using verified TLS and a read-only PostgreSQL transaction. Unit tests use synthetic catalog fixtures.
+
+Studio is not yet connected to any eligibility provider. Consequently the application currently inventories the database but does not perform company coverage mapping. The generic heuristics are candidates only; they do not establish accounting semantics. No source rows are read, so balances, postings, invoices, payroll and tax records are not yet imported or validated. Treat the broader requirements above as design/acceptance criteria, not completed behavior.

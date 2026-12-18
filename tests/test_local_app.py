@@ -5,6 +5,15 @@ from pathlib import Path
 from pari_core.local_app import AppError, LocalApplication
 
 
+class FakeNiboTransport:
+    def __init__(self):
+        self.calls = []
+
+    def get_json(self, context, **kwargs):
+        self.calls.append((context, kwargs))
+        return {"items": [{"scheduleId": "schedule-1", "type": "Credit", "dueDate": "2026-01-30", "value": 10.25}]}
+
+
 class LocalApplicationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -53,6 +62,54 @@ class LocalApplicationTests(unittest.TestCase):
         profile["connector_templates"][0]["enabled"] = True
         with self.assertRaises(AppError):
             self.app.dispatch("profile.import", {"profile": profile})
+
+    def test_alterdata_connection_persists_only_non_secret_settings(self):
+        self.setup_workspace("empty")
+        state = self.app.dispatch("connector.install", {
+            "connector_id": "alterdata.postgres", "label": "PostgreSQL local", "sample_size": 1,
+            "host": "db.example.test", "port": 5432, "database": "contabil",
+            "username": "pari_reader", "sslmode": "verify-full", "sslrootcert": None,
+        })
+        instance = state["instances"][0]
+        self.assertEqual(instance["configuration"]["host"], "db.example.test")
+        self.assertNotIn("password", instance["configuration"])
+        self.assertNotIn("secret", instance["configuration"])
+        with self.assertRaises(AppError):
+            self.app.dispatch("connector.install", {
+                "connector_id": "alterdata.postgres", "label": "Invalid TLS", "sample_size": 1,
+                "host": "db.example.test", "port": 5432, "database": "contabil",
+                "username": "pari_reader", "sslmode": "disable", "sslrootcert": None,
+            })
+
+    def test_nibo_test_uses_scoped_credential_reference_and_host_transport(self):
+        self.setup_workspace("empty")
+        transport = FakeNiboTransport()
+        self.app.host_transport = transport
+        state = self.app.dispatch("connector.install", {
+            "connector_id": "nibo.finance", "label": "Nibo teste", "sample_size": 1, "company_id": "company-demo-01",
+        })
+        instance = state["instances"][0]
+        self.assertEqual(instance["configuration"]["company_id"], "company-demo-01")
+        state = self.app.dispatch("connector.test", {"id": instance["id"], "credential_id": "vault-ref-1"})
+        self.assertEqual(state["instances"][0]["state"], "healthy")
+        context, request = transport.calls[0]
+        self.assertEqual(context.company_ids, frozenset({"company-demo-01"}))
+        self.assertEqual(context.granted_permissions, frozenset({"financial.read"}))
+        self.assertEqual(context.credential_refs[0].id, "vault-ref-1")
+        self.assertEqual(request["origin"], "https://api.nibo.com.br")
+        self.assertNotIn("token", request)
+        self.assertNotIn("password", request)
+
+    def test_nibo_without_credential_reference_does_not_call_provider(self):
+        self.setup_workspace("empty")
+        transport = FakeNiboTransport()
+        self.app.host_transport = transport
+        state = self.app.dispatch("connector.install", {
+            "connector_id": "nibo.finance", "label": "Nibo teste", "sample_size": 1, "company_id": "company-demo-01",
+        })
+        with self.assertRaises(AppError):
+            self.app.dispatch("connector.test", {"id": state["instances"][0]["id"], "credential_id": ""})
+        self.assertEqual(transport.calls, [])
 
 
 if __name__ == "__main__":

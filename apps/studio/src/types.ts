@@ -4,7 +4,7 @@ export interface Manifest {
 }
 export interface ConnectorInstance {
   id: string; connector_id: string; label: string; manifest: Manifest; enabled: boolean;
-  sample_size: number; state: string; last_tested: string | null; last_result: string | null;
+  sample_size: number; configuration: Record<string, unknown>; state: string; last_tested: string | null; last_result: string | null;
 }
 export interface Transaction { id: string; date: string; description: string; amount_minor: number; kind: string }
 export interface Reconciliation { id: string; company: string; initials: string; period: string; records: number; state: string; label: string }
@@ -30,4 +30,4 @@ export async function request<T>(operation: string, payload: Record<string, unkn
 
 export const money = (minor: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(minor / 100);
 export const dateLabel = (value: string) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value));
-export const capabilityLabel = (capability: string) => ({ 'companies.read': 'Empresas sintéticas', 'accounting.read': 'Registros contábeis sintéticos', 'documents.browse': 'Documentos virtuais' }[capability] || capability);
+export const capabilityLabel = (capability: string) => ({ 'companies.read': 'Empresas sintéticas', 'accounting.read': 'Registros contábeis sintéticos', 'documents.browse': 'Documentos virtuais', 'financial.titles.read': 'Agendamentos financeiros' }[capability] || capability);

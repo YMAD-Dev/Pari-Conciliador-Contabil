@@ -3,9 +3,10 @@ const path = require('node:path');
 const readline = require('node:readline');
 
 class EngineBridge {
-  constructor({ app, dataDirectory, pythonPath }) {
+  constructor({ app, dataDirectory, pythonPath, hostRequestHandler }) {
     this.pending = new Map();
     this.sequence = 0;
+    this.hostRequestHandler = hostRequestHandler;
     const sourceRoot = path.resolve(__dirname, '../../..');
     const executable = app.isPackaged ? path.join(process.resourcesPath, 'engine', 'pari-engine.exe') : pythonPath || 'python';
     const args = app.isPackaged ? ['--data-dir', dataDirectory] : ['-m', 'pari_core.studio_bridge', '--data-dir', dataDirectory];
@@ -24,6 +25,10 @@ class EngineBridge {
       if (line.length > 1024 * 1024) return this.close();
       try {
         const result = JSON.parse(line);
+        if (result?.type === 'host_request') {
+          void this.handleHostRequest(result);
+          return;
+        }
         const request = this.pending.get(result.id);
         if (!request) return;
         this.pending.delete(result.id);
@@ -36,6 +41,27 @@ class EngineBridge {
     this.process.once('exit', () => this.fail());
   }
 
+  async handleHostRequest(message) {
+    const requestId = message.request_id;
+    const respond = response => {
+      if (!Number.isSafeInteger(requestId) || requestId < 1 || this.process.killed) return;
+      this.process.stdin.write(`${JSON.stringify({ type: 'host_response', request_id: requestId, ...response })}\n`);
+    };
+    if (!Number.isSafeInteger(requestId) || requestId < 1 || typeof message.operation !== 'string'
+        || !message.payload || typeof message.payload !== 'object' || Array.isArray(message.payload)
+        || JSON.stringify(message).length > 64 * 1024 || typeof this.hostRequestHandler !== 'function') {
+      respond({ ok: false, error: 'HOST_REQUEST_REJECTED' });
+      return;
+    }
+    try {
+      respond({ ok: true, data: await this.hostRequestHandler(message.operation, message.payload) });
+    } catch (error) {
+      const code = typeof error?.message === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(error.message)
+        ? error.message : 'HOST_REQUEST_FAILED';
+      respond({ ok: false, error: code });
+    }
+  }
+
   request(operation, payload = {}) {
     if (this.failed || this.pending.size >= 32) return Promise.reject(new Error('O motor local está indisponível. Reinicie o Pari e tente novamente.'));
     return new Promise((resolve, reject) => {
@@ -43,7 +69,7 @@ class EngineBridge {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error('O motor local demorou a responder. Confira a operação antes de tentar novamente.'));
-      }, 15000);
+      }, operation === 'alterdata.discover' ? 120000 : 15000);
       this.pending.set(id, { resolve, reject, timer });
       this.process.stdin.write(`${JSON.stringify({ id, operation, payload })}\n`, error => {
         if (error) this.fail();

@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const allowed = new Set([
   'app.snapshot', 'setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
   'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test',
+  'alterdata.discover',
   'vault.store', 'vault.revoke', 'profile.export-file', 'profile.import-file', 'manifest.inspect-file',
 ]);
 

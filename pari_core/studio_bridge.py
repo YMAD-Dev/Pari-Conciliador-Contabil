@@ -3,10 +3,65 @@ import argparse
 import json
 from pathlib import Path
 import sys
+from threading import Lock
 
 from .local_app import AppError, LocalApplication
+from pari_sdk.adapters.nibo import NIBO_CREDENTIAL_HEADER, NIBO_ORIGIN, NIBO_SCHEDULES_PATH
+from pari_sdk.contracts import ConnectorError
 
 MAX_MESSAGE = 256 * 1024
+
+
+class StdioAuthorizedJsonTransport:
+    """Broker one fixed-origin request through the Electron main process."""
+
+    def __init__(self, *, stdin=None, stdout=None):
+        self.sequence = 0
+        self.lock = Lock()
+        self.stdin = stdin if stdin is not None else sys.stdin.buffer
+        self.stdout = stdout if stdout is not None else sys.stdout.buffer
+
+    def get_json(self, context, *, credential, credential_header, origin, path, query,
+                 timeout_seconds, max_response_bytes):
+        if origin != NIBO_ORIGIN or path != NIBO_SCHEDULES_PATH or credential_header != NIBO_CREDENTIAL_HEADER:
+            raise ConnectorError(code="UNSUPPORTED_HOST_REQUEST")
+        if not isinstance(query, dict) or set(query) - {"$orderby", "$skip", "$top"}:
+            raise ConnectorError(code="INVALID_QUERY")
+        with self.lock:
+            self.sequence += 1
+            request_id = self.sequence
+            payload = {
+                "instanceId": context.instance_id,
+                "credentialId": credential.id,
+                "query": query,
+                "timeoutSeconds": timeout_seconds,
+                "maxResponseBytes": max_response_bytes,
+            }
+            request = {"type": "host_request", "request_id": request_id,
+                       "operation": "nibo.schedules.get", "payload": payload}
+            encoded = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            if len(encoded) > 64 * 1024:
+                raise ConnectorError(code="HOST_REQUEST_TOO_LARGE")
+            self.stdout.write(encoded + b"\n")
+            self.stdout.flush()
+            line = self.stdin.readline(MAX_MESSAGE + 1)
+            if len(line) > MAX_MESSAGE or not line.endswith(b"\n"):
+                raise ConnectorError(code="HOST_RESPONSE_INVALID")
+            try:
+                response = json.loads(line)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                raise ConnectorError(code="HOST_RESPONSE_INVALID") from None
+            if (not isinstance(response, dict) or response.get("type") != "host_response"
+                    or response.get("request_id") != request_id or type(response.get("ok")) is not bool):
+                raise ConnectorError(code="HOST_RESPONSE_INVALID")
+            if not response["ok"]:
+                error = response.get("error")
+                code = error if isinstance(error, str) and error.isascii() and error.replace("_", "").isalnum() else "HOST_REQUEST_FAILED"
+                raise ConnectorError(code=code)
+            data = response.get("data")
+            if not isinstance(data, dict):
+                raise ConnectorError(code="INVALID_UPSTREAM_RESPONSE")
+            return data
 
 
 def main():
@@ -15,7 +70,7 @@ def main():
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
-    application = LocalApplication(args.data_dir)
+    application = LocalApplication(args.data_dir, host_transport=StdioAuthorizedJsonTransport())
     try:
         while True:
             line = sys.stdin.buffer.readline(MAX_MESSAGE + 1)

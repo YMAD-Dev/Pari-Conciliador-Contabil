@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { NativeVault } = require('./vault.cjs');
+const { NiboHostTransport } = require('./nibo-transport.cjs');
 const { EngineBridge } = require('./bridge.cjs');
 
 app.setName('Pari');
@@ -40,6 +41,17 @@ async function handle(operation, payload) {
     if (!keysMatch(payload, [])) throw new Error('Solicitação inválida.');
     return { ...(await engine.request('bootstrap')), native: { version: app.getVersion(), vault_available: await vault.available(),
       platform: process.platform, storage: 'Dados salvos neste computador', packaged: app.isPackaged }, credentials: await vault.list() };
+  }
+  if (operation === 'alterdata.discover') {
+    if (!keysMatch(payload, ['id', 'credential_id']) || typeof payload.id !== 'string' || typeof payload.credential_id !== 'string') {
+      throw new Error('Solicitação de descoberta inválida.');
+    }
+    const state = await engine.request('bootstrap');
+    const instance = state.instances.find(item => item.id === payload.id && item.connector_id === 'alterdata.postgres' && item.enabled);
+    if (!instance) throw new Error('Habilite uma instância Alterdata configurada antes da descoberta.');
+    const credential = (await vault.list()).find(item => item.id === payload.credential_id && item.instance_id === instance.id && !item.revoked);
+    if (!credential) throw new Error('Selecione uma credencial ativa vinculada a esta instância.');
+    return vault.withCredential(credential.id, instance.id, password => engine.request('alterdata.discover', { id: instance.id, password }));
   }
   if (backendOperations.has(operation)) {
     if (operation === 'connector.remove' && keysMatch(payload, ['id'])) {
@@ -84,8 +96,18 @@ async function handle(operation, payload) {
 app.whenReady().then(async () => {
   await fs.mkdir(dataDirectory, { recursive: true });
   Menu.setApplicationMenu(null);
-  engine = new EngineBridge({ app, dataDirectory: path.join(dataDirectory, 'Database'), pythonPath: developmentArgument('engine-python') });
   vault = new NativeVault(path.join(dataDirectory, 'Vault'), safeStorage);
+  const niboTransport = new NiboHostTransport({ vault });
+  engine = new EngineBridge({
+    app, dataDirectory: path.join(dataDirectory, 'Database'), pythonPath: developmentArgument('engine-python'),
+    hostRequestHandler: async (operation, payload) => {
+      if (operation !== 'nibo.schedules.get'
+          || !keysMatch(payload, ['instanceId', 'credentialId', 'query', 'timeoutSeconds', 'maxResponseBytes'])) {
+        throw new Error('HOST_REQUEST_REJECTED');
+      }
+      return niboTransport.getSchedules(payload);
+    },
+  });
   const entry = path.join(__dirname, '../dist/index.html');
   const allowedUrl = pathToFileURL(entry).href;
   const isolatedSession = session.fromPartition('persist:pari-studio');

@@ -8,9 +8,13 @@ from uuid import uuid4
 
 from pari_models.accounting import Company, FiscalIdentity, Money, Provenance
 from pari_sdk.contracts import ConnectorContext, SyncPage
+from pari_sdk.contracts import CredentialRef, ConnectorError
+from pari_sdk.adapters.nibo import NIBO_CAPABILITY, NiboFinancialConnector
 from pari_sdk.manifest import ConnectorManifest, ConnectorRegistry
 from pari_sdk.validation import validate_sync_page
 from .validation import validate_bank_balance
+from .discovery import AlterdataDiscoveryService, DiscoveryContextStore
+from .postgres import PostgresConnectionConfig
 
 
 class AppError(ValueError):
@@ -53,12 +57,51 @@ def synthetic_manifest(kind: str) -> dict:
     }
 
 
+def nibo_manifest() -> dict:
+    return {
+        "schema_version": "1.0.0", "id": "nibo.finance", "name": "Nibo Financeiro",
+        "version": "0.1.0", "author": "Projeto Pari", "license": "Apache-2.0", "sdk_major": 1,
+        "category": "financial", "entry_point": "pari_sdk.adapters.nibo:NiboFinancialConnector",
+        "capabilities": [NIBO_CAPABILITY],
+        "configuration_schema": {"type": "object", "additionalProperties": False,
+                                 "properties": {"company_id": {"type": "string", "minLength": 1, "maxLength": 128}}},
+        "authentication": ["api-token:ApiToken"], "required_permissions": ["financial.read"], "dependencies": [],
+        "integrity": {"algorithm": "sha256", "digest": hashlib.sha256(b"pari:nibo.finance:v1").hexdigest()},
+        "distribution": "public",
+    }
+
+
+def builtin_manifest(kind: str) -> dict:
+    if kind == "nibo.finance":
+        return nibo_manifest()
+    if kind == "alterdata.postgres":
+        return alterdata_manifest()
+    return synthetic_manifest(kind)
+
+
+def alterdata_manifest() -> dict:
+    return {
+        "schema_version": "1.0.0", "id": "alterdata.postgres", "name": "Alterdata PostgreSQL",
+        "version": "0.1.0", "author": "Projeto Pari", "license": "Apache-2.0", "sdk_major": 1,
+        "category": "accounting", "entry_point": "pari_core.discovery:AlterdataDiscoveryService",
+        "capabilities": ["catalog.discover", "company.coverage.discover"],
+        "configuration_schema": {"type": "object", "additionalProperties": False,
+                                 "properties": {"host": {"type": "string"}, "database": {"type": "string"},
+                                                "username": {"type": "string"}, "port": {"type": "integer"},
+                                                "sslmode": {"type": "string"}, "sslrootcert": {"type": "string"}}},
+        "authentication": ["password:os-vault"], "required_permissions": ["accounting.catalog.read"], "dependencies": [],
+        "integrity": {"algorithm": "sha256", "digest": hashlib.sha256(b"pari:alterdata.postgres:v1").hexdigest()},
+        "distribution": "public",
+    }
+
+
 class LocalApplication:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, *, host_transport=None):
         self.directory = directory.resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.directory / "pari.sqlite3", isolation_level=None)
         self.db.row_factory = sqlite3.Row
+        self.host_transport = host_transport
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA trusted_schema = OFF")
         self.db.execute("PRAGMA journal_mode = WAL")
@@ -81,8 +124,13 @@ class LocalApplication:
             id TEXT PRIMARY KEY, operation TEXT NOT NULL, resource_id TEXT NOT NULL,
             outcome TEXT NOT NULL, created_at TEXT NOT NULL
           );
+          CREATE TABLE IF NOT EXISTS connector_configurations (
+            instance_id TEXT PRIMARY KEY REFERENCES connector_instances(id) ON DELETE CASCADE,
+            configuration_json TEXT NOT NULL
+          );
           PRAGMA user_version=1;
         """)
+        self.discovery_store = DiscoveryContextStore(self.db)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
@@ -127,12 +175,14 @@ class LocalApplication:
             item = dict(row)
             item["manifest"] = json.loads(item["manifest"])
             item["enabled"] = bool(item["enabled"])
+            configuration = self.db.execute("SELECT configuration_json FROM connector_configurations WHERE instance_id=?", (item["id"],)).fetchone()
+            item["configuration"] = json.loads(configuration[0]) if configuration else {}
             result.append(item)
         return result
 
     def bootstrap(self) -> dict:
         preferences = self.preferences()
-        return {"preferences": preferences, "catalog": [synthetic_manifest(k) for k in ("demo.accounting", "demo.documents")],
+        return {"preferences": preferences, "catalog": [synthetic_manifest(k) for k in ("demo.accounting", "demo.documents")] + [nibo_manifest(), alterdata_manifest()],
                 "instances": self.instances(), "dashboard": self.dashboard(preferences["demo_loaded"], preferences["default_year"]),
                 "storage": {"mode": "local", "schema_version": 1},
                 "audit_count": self.db.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]}
@@ -158,19 +208,39 @@ class LocalApplication:
                     {"id": "demo-r3", "company": "Vértice Consultoria", "initials": "VC", "period": f"01/{year}", "records": 0, "state": "empty", "label": "Exemplo sem documentos"}]}
 
     def install_connector(self, payload: dict) -> dict:
-        exact_keys(payload, {"connector_id", "label", "sample_size"})
-        descriptor = synthetic_manifest(payload["connector_id"])
+        optional = {"company_id", "host", "port", "database", "username", "sslmode", "sslrootcert"}
+        exact_keys(payload, {"connector_id", "label", "sample_size"}, optional)
+        descriptor = builtin_manifest(payload["connector_id"])
         parsed = ConnectorManifest.parse(descriptor)
         label = clean_text(payload["label"])
         size = payload["sample_size"]
         if type(size) is not int or not 1 <= size <= 3:
             raise AppError("Escolha entre uma e três empresas demonstrativas.")
         identifier = str(uuid4())
+        configuration = {}
+        if parsed.id == "nibo.finance":
+            company_id = payload.get("company_id")
+            if not isinstance(company_id, str) or not 1 <= len(company_id.strip()) <= 128 or any(ord(char) < 32 for char in company_id):
+                raise AppError("Informe o identificador da empresa no Nibo.")
+            configuration = {"company_id": company_id.strip()}
+        elif parsed.id == "alterdata.postgres":
+            keys = {"host", "port", "database", "username", "sslmode", "sslrootcert"}
+            if not keys <= payload.keys():
+                raise AppError("Complete os dados do servidor PostgreSQL e a validação TLS.")
+            configuration = {key: payload[key] for key in keys}
+            configuration["sslrootcert"] = configuration["sslrootcert"] or None
+            try:
+                PostgresConnectionConfig(**configuration)
+            except (TypeError, ValueError):
+                raise AppError("A configuração PostgreSQL ou TLS é inválida.") from None
+        elif set(payload) - {"connector_id", "label", "sample_size"}:
+            raise AppError("Este conector nÃ£o aceita configurações adicionais.")
         registry = ConnectorRegistry()
         registry.register(parsed, ConnectorContext(organization_id="demo-workspace", company_ids=frozenset({"demo-horizonte"}), instance_id=identifier,
-                                                   granted_permissions=frozenset({"synthetic.read"})))
+                                                   granted_permissions=parsed.required_permissions))
         self.db.execute("INSERT INTO connector_instances VALUES(?,?,?,?,?,?,?,?,?,?)",
                         (identifier, parsed.id, label, json.dumps(descriptor), 1, size, "not_tested", None, None, now()))
+        self.db.execute("INSERT INTO connector_configurations VALUES(?,?)", (identifier, json.dumps(configuration)))
         self.audit("connector.installed", identifier)
         return self.bootstrap()
 
@@ -183,9 +253,13 @@ class LocalApplication:
         return rows[0]
 
     def mutate_connector(self, operation: str, payload: dict) -> dict:
-        expected = {"id", "enabled"} if operation == "connector.toggle" else {"id", "label", "sample_size"} if operation == "connector.configure" else {"id"}
+        item = self.instance(payload.get("id") if isinstance(payload, dict) else None)
+        expected = {"id", "enabled"} if operation == "connector.toggle" else {"id"} if operation == "connector.remove" else {"id", "label", "sample_size"}
+        if operation == "connector.configure" and item["connector_id"] == "nibo.finance":
+            expected.add("company_id")
+        if operation == "connector.configure" and item["connector_id"] == "alterdata.postgres":
+            expected |= {"host", "port", "database", "username", "sslmode", "sslrootcert"}
         exact_keys(payload, expected)
-        item = self.instance(payload["id"])
         if operation == "connector.toggle":
             if type(payload["enabled"]) is not bool:
                 raise AppError("O estado da conexão deve ser explícito.")
@@ -195,8 +269,23 @@ class LocalApplication:
             size = payload["sample_size"]
             if type(size) is not int or not 1 <= size <= 3:
                 raise AppError("Escolha entre uma e três empresas demonstrativas.")
+            if item["connector_id"] == "nibo.finance":
+                company_id = payload["company_id"]
+                if not isinstance(company_id, str) or not 1 <= len(company_id.strip()) <= 128 or any(ord(char) < 32 for char in company_id):
+                    raise AppError("Invalid Nibo company identifier.")
+                configuration = {"company_id": company_id.strip()}
+                self.db.execute("INSERT INTO connector_configurations VALUES(?,?) ON CONFLICT(instance_id) DO UPDATE SET configuration_json=excluded.configuration_json", (item["id"], json.dumps(configuration)))
+            elif item["connector_id"] == "alterdata.postgres":
+                configuration = {key: payload[key] for key in ("host", "port", "database", "username", "sslmode", "sslrootcert")}
+                configuration["sslrootcert"] = configuration["sslrootcert"] or None
+                try:
+                    PostgresConnectionConfig(**configuration)
+                except (TypeError, ValueError):
+                    raise AppError("A configuração PostgreSQL ou TLS é inválida.") from None
+                self.db.execute("INSERT INTO connector_configurations VALUES(?,?) ON CONFLICT(instance_id) DO UPDATE SET configuration_json=excluded.configuration_json", (item["id"], json.dumps(configuration)))
             self.db.execute("UPDATE connector_instances SET label=?, sample_size=?, state='not_tested', last_tested=NULL, last_result=NULL WHERE id=?", (label, size, item["id"]))
         elif operation == "connector.remove":
+            self.db.execute("DELETE FROM connector_configurations WHERE instance_id=?", (item["id"],))
             self.db.execute("DELETE FROM connector_instances WHERE id=?", (item["id"],))
         else:
             raise AppError("Operação de conector indisponível.")
@@ -204,11 +293,16 @@ class LocalApplication:
         return self.bootstrap()
 
     def test_connector(self, payload: dict) -> dict:
-        exact_keys(payload, {"id"})
+        if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
+            raise AppError("Select a valid connector.")
         item = self.instance(payload["id"])
         if not item["enabled"]:
             raise AppError("Habilite a instância antes de testar a conexão.")
         # Apenas implementações internas determinadas em código; nenhum entry point é importado.
+        if item["connector_id"] == "nibo.finance":
+            exact_keys(payload, {"id", "credential_id"})
+            return self.test_nibo_connector(item, payload["credential_id"])
+        exact_keys(payload, {"id"})
         synthetic_manifest(item["connector_id"])
         entity = Company(id="demo-horizonte", organization_id="demo-workspace", company_id="demo-horizonte", name="Horizonte Serviços (demonstração)",
                          fiscal_identity=FiscalIdentity(country="ZZ", scheme="synthetic", value="demo-001", verified=True),
@@ -220,6 +314,54 @@ class LocalApplication:
         self.db.execute("UPDATE connector_instances SET state='healthy', last_tested=?, last_result=? WHERE id=?", (now(), "Contrato sintético e permissões conferidos. Nenhuma API externa consultada.", item["id"]))
         self.audit("connector.tested", item["id"])
         return self.bootstrap()
+
+    def test_nibo_connector(self, item: dict, credential_id: object) -> dict:
+        if self.host_transport is None:
+            raise AppError("Secure host transport is unavailable.")
+        if not isinstance(credential_id, str):
+            raise AppError("Select a credential linked to this connector.")
+        company_id = item["configuration"].get("company_id")
+        if not isinstance(company_id, str) or not company_id:
+            raise AppError("Configure the Nibo company identifier before testing.")
+        try:
+            context = ConnectorContext(
+                organization_id="pari-local", company_ids=frozenset({company_id}),
+                instance_id=item["id"], granted_permissions=frozenset({"financial.read"}),
+                credential_refs=(CredentialRef(id=credential_id),),
+            )
+            status = NiboFinancialConnector(self.host_transport).test_connection(context)
+        except (ConnectorError, ValueError) as error:
+            code = error.code if isinstance(error, ConnectorError) else "INVALID_NIBO_CONFIGURATION"
+            self.db.execute("UPDATE connector_instances SET state='error', last_tested=?, last_result=? WHERE id=?", (now(), code, item["id"]))
+            self.audit("connector.tested", item["id"], "fail")
+            raise AppError(f"Nibo test failed: {code}.") from None
+        self.db.execute("UPDATE connector_instances SET state='healthy', last_tested=?, last_result=? WHERE id=?", (now(), status.code, item["id"]))
+        self.audit("connector.tested", item["id"], "pass")
+        return self.bootstrap()
+
+    def discover_alterdata(self, payload: dict) -> dict:
+        exact_keys(payload, {"id", "password"})
+        item = self.instance(payload["id"])
+        if item["connector_id"] != "alterdata.postgres" or not item["enabled"]:
+            raise AppError("Enable a configured Alterdata instance first.")
+        password = payload["password"]
+        if not isinstance(password, str) or not password:
+            raise AppError("An active database credential is required.")
+        try:
+            config = PostgresConnectionConfig(**item["configuration"])
+            service = AlterdataDiscoveryService(self.discovery_store)
+            run_id = service.discover_postgres(item["id"], config, password, companies=())
+        except (TypeError, ValueError, RuntimeError):
+            self.db.execute("UPDATE connector_instances SET state='error', last_tested=?, last_result=? WHERE id=?", (now(), "ALTERDATA_DISCOVERY_FAILED", item["id"]))
+            self.audit("alterdata.catalog.discovered", item["id"], "fail")
+            raise AppError("PostgreSQL discovery failed. Check the read-only role, TLS configuration, network and server availability.") from None
+        inventory = self.discovery_store.latest(item["id"])
+        relation_count = len(inventory["inventory"]["relations"]) if inventory else 0
+        result = {"status": "PASS", "run_id": run_id, "relation_count": relation_count,
+                  "company_mapping": "PENDING_ELIGIBILITY_PROVIDER", "content_read": False}
+        self.db.execute("UPDATE connector_instances SET state='healthy', last_tested=?, last_result=? WHERE id=?", (now(), f"ALTERDATA_CATALOG:{relation_count}", item["id"]))
+        self.audit("alterdata.catalog.discovered", item["id"], "pass")
+        return result
 
     def inspect_manifest(self, payload: dict) -> dict:
         exact_keys(payload, {"manifest"})
@@ -253,7 +395,7 @@ class LocalApplication:
         templates = []
         for item in profile["connector_templates"]:
             exact_keys(item, {"connector_id", "label", "sample_size", "enabled"})
-            synthetic_manifest(item["connector_id"])
+            builtin_manifest(item["connector_id"])
             clean_text(item["label"])
             if item["enabled"] is not False or type(item["sample_size"]) is not int or not 1 <= item["sample_size"] <= 3:
                 raise AppError("Perfis importados devem conter conexões desabilitadas e configurações válidas.")
@@ -263,7 +405,9 @@ class LocalApplication:
             self.db.execute("UPDATE preferences SET workspace_name=?, default_year=?, revision=revision+1 WHERE id=1", (name, year))
             for template in templates:
                 identifier = str(uuid4())
-                self.db.execute("INSERT INTO connector_instances VALUES(?,?,?,?,?,?,?,?,?,?)", (identifier, template["connector_id"], template["label"], json.dumps(synthetic_manifest(template["connector_id"])), 0, template["sample_size"], "not_tested", None, None, now()))
+                descriptor = builtin_manifest(template["connector_id"])
+                self.db.execute("INSERT INTO connector_instances VALUES(?,?,?,?,?,?,?,?,?,?)", (identifier, template["connector_id"], template["label"], json.dumps(descriptor), 0, template["sample_size"], "not_tested", None, None, now()))
+                self.db.execute("INSERT INTO connector_configurations VALUES(?,?)", (identifier, "{}"))
             self.audit("profile.imported", "workspace")
             self.db.execute("COMMIT")
         except Exception:
@@ -297,6 +441,8 @@ class LocalApplication:
             return self.mutate_connector(operation, payload)
         if operation == "connector.test":
             return self.test_connector(payload)
+        if operation == "alterdata.discover":
+            return self.discover_alterdata(payload)
         if operation == "manifest.inspect":
             return self.inspect_manifest(payload)
         if operation == "profile.export":
