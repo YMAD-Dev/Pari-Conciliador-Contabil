@@ -114,6 +114,23 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await page.getByLabel('Empresa do Alterdata').selectOption('42');
   await expect(page.getByText('accounting.entries00042')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeDisabled();
+  await page.evaluate(() => {
+    const invoke = window.pari!.invoke;
+    window.pari!.invoke = async (operation, payload) => {
+      const result = await invoke(operation, payload);
+      if (operation === 'source.context' && result.ok) {
+        const data = result.data as { company: { eligible: boolean; eligibility: string }; collection_allowed: boolean };
+        data.company.eligible = true;
+        data.company.eligibility = 'active';
+        data.collection_allowed = true;
+      }
+      return result;
+    };
+  });
+  await page.getByLabel('Empresa do Alterdata').selectOption('');
+  await page.getByLabel('Empresa do Alterdata').selectOption('42');
+  await expect(page.getByText(/Atividade confirmada pelo provedor/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeEnabled();
   await expectAccessible(page);
 });
 
