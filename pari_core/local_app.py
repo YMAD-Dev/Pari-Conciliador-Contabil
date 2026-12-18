@@ -350,16 +350,18 @@ class LocalApplication:
         try:
             config = PostgresConnectionConfig(**item["configuration"])
             service = AlterdataDiscoveryService(self.discovery_store)
-            run_id = service.discover_postgres(item["id"], config, password, companies=())
+            discovery = service.discover_postgres(item["id"], config, password, companies=())
         except (TypeError, ValueError, RuntimeError):
             self.db.execute("UPDATE connector_instances SET state='error', last_tested=?, last_result=? WHERE id=?", (now(), "ALTERDATA_DISCOVERY_FAILED", item["id"]))
             self.audit("alterdata.catalog.discovered", item["id"], "fail")
-            raise AppError("PostgreSQL discovery failed. Check the read-only role, TLS configuration, network and server availability.") from None
-        inventory = self.discovery_store.latest(item["id"])
-        relation_count = len(inventory["inventory"]["relations"]) if inventory else 0
-        result = {"status": "PASS", "run_id": run_id, "relation_count": relation_count,
+            raise AppError("Nao foi possivel conectar ao servidor. Confira IP, usuario, senha e se o PostgreSQL aceita conexoes da rede. Em opcoes avancadas, informe o banco caso a localizacao automatica falhe.") from None
+        runs = discovery["runs"]
+        failed = discovery["failed_databases"]
+        relation_count = sum(run["relation_count"] for run in runs)
+        result = {"status": "PARTIAL" if failed else "PASS", "failed_databases": failed, "runs": list(runs), "database_count": len(runs),
+                  "relation_count": relation_count,
                   "company_mapping": "PENDING_ELIGIBILITY_PROVIDER", "content_read": False}
-        self.db.execute("UPDATE connector_instances SET state='healthy', last_tested=?, last_result=? WHERE id=?", (now(), f"ALTERDATA_CATALOG:{relation_count}", item["id"]))
+        self.db.execute("UPDATE connector_instances SET state='healthy', last_tested=?, last_result=? WHERE id=?", (now(), f"{len(runs)} banco(s) mapeados; {len(failed)} sem acesso. {relation_count} estruturas localizadas. Nenhum lancamento foi lido.", item["id"]))
         self.audit("alterdata.catalog.discovered", item["id"], "pass")
         return result
 

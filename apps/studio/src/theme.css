@@ -8,3 +8,5 @@
 
 .tabs [role=tab]{min-height:32px}
 .tabs [role=tab]{height:36px!important;min-height:36px!important;padding-top:0;padding-bottom:0}
+
+.connector-advanced{margin:9px 0;padding:13px 14px;border-left:3px solid #bed1ef;border-radius:0 8px 8px 0;background:#f7f9fc}.connector-advanced>.field{margin:10px 0}.connector-advanced>small{display:block;margin:8px 0 0;color:#53647b;font-size:10px;line-height:1.55}.dialog .text-button[aria-expanded]{padding:6px 0;color:#1d4ed8;font-size:11px;font-weight:650}.dialog .text-button[aria-expanded]:hover{text-decoration:underline}

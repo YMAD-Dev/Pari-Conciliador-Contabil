@@ -32,3 +32,10 @@ Sprint 02 remains in progress until all of these are evidenced:
 - Failure, revocation, timeout, partial response and secret-handling checks pass in the packaged application.
 
 Local synthetic tests and a successful build do not satisfy the real-source gate.
+
+
+## Simplified desktop setup
+
+Alterdata setup asks for a server/IP, PostgreSQL user and password. The password is stored in the OS Vault during setup. Advanced options expose the port (5432 by default), an optional database and TLS settings. With no database specified, discovery connects to postgres (or template1 as fallback) to enumerate connectable databases and saves a separate inventory for each. A failed database is reported separately; a partial discovery is not complete coverage. Database names participate in inventory fingerprints.
+
+TLS defaults to require (encrypted, without certificate identity verification). Administrators can select verify-ca or verify-full. An explicit prefer compatibility option may use an unencrypted connection if the server has no TLS; use it only on a trusted network. No TLS downgrade is automatic. A PostgreSQL role must still permit login and SELECT. An application login is not guaranteed to be a PostgreSQL login.

@@ -9,12 +9,13 @@ const windowMocks = `(() => {
     reconciliations: [{id:'demo-r1',company:'Horizonte Serviços',initials:'HS',period:'01/2026',records:1,state:'ready',label:'Pronta para conferir'}],
   };
   const prefs = {workspace_name:'Meu espaço',default_year:new Date().getFullYear(),onboarding_complete:false,demo_loaded:false,revision:1};
-  const instance=[]; const catalog=[
+  const instance=[]; const credentials=[]; const catalog=[
     {id:'demo.accounting',name:'Contabilidade demonstrativa',version:'1.0.0',category:'accounting',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['companies.read','accounting.read'],required_permissions:['synthetic.read']},
-    {id:'demo.documents',name:'Documentos demonstrativos',version:'1.0.0',category:'document-repository',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['documents.browse'],required_permissions:['synthetic.read']}
+    {id:'demo.documents',name:'Documentos demonstrativos',version:'1.0.0',category:'document-repository',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['documents.browse'],required_permissions:['synthetic.read']},
+    {id:'alterdata.postgres',name:'Alterdata PostgreSQL',version:'0.1.0',category:'accounting',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['catalog.discover','company.coverage.discover'],required_permissions:['accounting.catalog.read']}
   ];
   let app;
-  const bootstrap=()=>({preferences:{...prefs},catalog,instances:instance.map(x=>({...x})),credentials:[],audit_count:0,
+  const bootstrap=()=>({preferences:{...prefs},catalog,instances:instance.map(x=>({...x})),credentials:credentials.map(x=>({...x})),audit_count:0,
     dashboard:prefs.demo_loaded?demo:{synthetic:false,companies:[],transactions:[],reconciliations:[],opening_minor:null,closing_minor:null},
     native:{version:'0.1.0',vault_available:true,platform:'win32',storage:'Neste computador',packaged:false}});
   window.pari={invoke:async(op,p={})=>{ try {
@@ -23,14 +24,16 @@ const windowMocks = `(() => {
     if(op==='demo.load')prefs.demo_loaded=true;
     if(op==='demo.clear')prefs.demo_loaded=false;
     if(op==='demo.validate')return {ok:true,data:{status:'PASS',synthetic:true,records:1,message:'Saldo inicial e final conferidos.'}};
-    if(op==='connector.install'){const m=catalog.find(x=>x.id===p.connector_id);instance.push({id:'instance-1',connector_id:m.id,label:p.label,manifest:m,enabled:true,sample_size:p.sample_size,state:'not_tested',last_tested:null,last_result:null});}
+    if(op==='connector.install'){const m=catalog.find(x=>x.id===p.connector_id);instance.push({id:'instance-'+(instance.length+1),connector_id:m.id,label:p.label,manifest:m,enabled:true,sample_size:p.sample_size,configuration:p,state:'not_tested',last_tested:null,last_result:null});}
     if(op==='connector.toggle'){const i=instance.find(x=>x.id===p.id);i.enabled=p.enabled;}
     if(op==='connector.test'){const i=instance.find(x=>x.id===p.id);i.state='healthy';i.last_tested=new Date().toISOString();i.last_result='Teste local concluído.';}
     if(op==='connector.remove'){instance.splice(instance.findIndex(x=>x.id===p.id),1);}
     if(op==='settings.save'){prefs.workspace_name=p.workspace_name;prefs.default_year=p.default_year;prefs.revision++;}
     if(op==='profile.export-file')return {ok:true,data:{exported:true}};
     if(op==='credential.challenge')return {ok:true,data:{status:'AVAILABLE'}};
-    if(op==='vault.store'||op==='vault.revoke'||op==='connector.configure'||op==='manifest.inspect-file'||op==='profile.import-file'||op==='profile.export-file')return {ok:true,data:{}};
+    if(op==='vault.store'){credentials.push({id:'credential-'+(credentials.length+1),label:p.label,instance_id:p.instance_id,created_at:new Date().toISOString(),revoked:false});return {ok:true,data:{id:credentials[credentials.length-1].id}};}
+    if(op==='vault.revoke'){const c=credentials.find(x=>x.id===p.id);if(c)c.revoked=true;return {ok:true,data:{revoked:true}};}
+    if(op==='connector.configure'||op==='manifest.inspect-file'||op==='profile.import-file'||op==='profile.export-file')return {ok:true,data:{}};
     return {ok:true,data:bootstrap()};
   }catch{return {ok:false,error:'Operação de teste inválida.'}}}};
   if(app)app.stop(); app=null;
@@ -78,6 +81,30 @@ test('instala, testa, desabilita e remove conexão demonstrativa', async ({ page
   await page.getByRole('dialog').getByRole('button', { name: 'Remover conexão' }).click();
   await expect(page.getByText('Minhas conexões vazia')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Suas fontes começam aqui' })).toBeVisible();
+});
+
+test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnicos recolhidos', async ({ page }) => {
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Concluir configura\u00e7\u00e3o' }).click();
+  await page.getByRole('button', { name: 'Conectar fonte' }).click();
+  await page.getByRole('tab', { name: /Cat\u00e1logo/ }).click();
+  const alterdata = page.getByRole('article').filter({ hasText: 'Alterdata PostgreSQL' });
+  await alterdata.getByRole('button', { name: 'Adicionar' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Servidor ou IP')).toBeVisible();
+  await expect(dialog.getByLabel('Usu\u00e1rio')).toBeVisible();
+  await expect(dialog.getByLabel('Senha')).toBeVisible();
+  await expect(dialog.getByLabel(/Nome do banco/)).toHaveCount(0);
+  await dialog.getByLabel('Servidor ou IP').fill('192.0.2.10');
+  await dialog.getByLabel('Usu\u00e1rio').fill('YAN');
+  await dialog.getByLabel('Senha').fill('synthetic-password');
+  await expectAccessible(page);
+  await dialog.getByRole('button', { name: 'Conectar e localizar bancos' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel('Credencial no Cofre')).toHaveValue('credential-1');
+  await expect(page.getByLabel('Credencial no Cofre').locator('option:checked')).toHaveText('Senha PostgreSQL');
+  await expectAccessible(page);
 });
 
 test('preserva navegação, configurações e interface responsiva no celular', async ({ page }) => {

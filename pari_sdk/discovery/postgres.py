@@ -79,6 +79,7 @@ class CatalogInventory:
     captured_at: str
     fingerprint: str
     relations: tuple[CatalogRelation, ...]
+    database_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,7 +233,7 @@ class PostgresCatalogScanner:
         self.max_relations = max_relations
         self.max_columns = max_columns
 
-    def scan(self, connection: Connection) -> CatalogInventory:
+    def scan(self, connection: Connection, *, database_name: str | None = None) -> CatalogInventory:
         relation_rows = _fetch(connection, RELATIONS_SQL)
         if len(relation_rows) > self.max_relations:
             raise DiscoveryError("O catálogo excedeu o limite configurado para descoberta.")
@@ -292,7 +293,10 @@ class PostgresCatalogScanner:
         result = tuple(relations)
         return CatalogInventory(
             captured_at=datetime.now(timezone.utc).isoformat(),
-            fingerprint=_fingerprint(result), relations=result,
+            fingerprint=hashlib.sha256(
+                f"{database_name or ''}:{_fingerprint(result)}".encode("utf-8")
+            ).hexdigest(),
+            relations=result, database_name=database_name,
         )
 
 

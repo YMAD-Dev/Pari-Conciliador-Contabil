@@ -11,22 +11,24 @@ from typing import Iterator
 @dataclass(frozen=True, slots=True)
 class PostgresConnectionConfig:
     host: str
-    database: str
+    database: str | None
     username: str
     port: int = 5432
     sslmode: str = "verify-full"
     sslrootcert: str | None = None
 
     def __post_init__(self) -> None:
-        for name, value, limit in (("host", self.host, 253), ("database", self.database, 63), ("username", self.username, 63)):
+        for name, value, limit in (("host", self.host, 253), ("username", self.username, 63)):
             if not isinstance(value, str) or not value or len(value) > limit or any(ord(char) < 32 for char in value):
                 raise ValueError(f"Invalid PostgreSQL {name}")
+        if self.database is not None and (not isinstance(self.database, str) or not self.database or len(self.database) > 63 or any(ord(char) < 32 for char in self.database)):
+            raise ValueError("Invalid PostgreSQL database")
         if self.host.startswith(("-", "/")) or "://" in self.host:
             raise ValueError("PostgreSQL host must be a hostname or IP address")
         if type(self.port) is not int or not 1 <= self.port <= 65535:
             raise ValueError("Invalid PostgreSQL port")
-        if self.sslmode not in {"verify-full", "verify-ca"}:
-            raise ValueError("TLS certificate verification is required")
+        if self.sslmode not in {"prefer", "require", "verify-full", "verify-ca"}:
+            raise ValueError("Unsupported PostgreSQL TLS mode")
         if self.sslrootcert is not None:
             if not isinstance(self.sslrootcert, str) or not self.sslrootcert or len(self.sslrootcert) > 1024:
                 raise ValueError("Invalid PostgreSQL CA certificate path")
@@ -36,7 +38,7 @@ class PostgresConnectionConfig:
 
 @contextmanager
 def connect_read_only(config: PostgresConnectionConfig, password: str) -> Iterator[object]:
-    """Open a verified-TLS session whose transaction cannot write.
+    """Open a TLS-configured session whose transaction cannot write.
 
     The password is accepted only for the duration of this call and is never
     returned, serialized, logged, or stored by this module. The optional
@@ -52,7 +54,7 @@ def connect_read_only(config: PostgresConnectionConfig, password: str) -> Iterat
     parameters = {
         "host": config.host,
         "port": config.port,
-        "dbname": config.database,
+        "dbname": config.database or "postgres",
         "user": config.username,
         "password": password,
         "sslmode": config.sslmode,

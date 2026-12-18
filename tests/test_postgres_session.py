@@ -42,12 +42,18 @@ class PostgresSessionTests(unittest.TestCase):
         import types
 
         connection = FakeConnection()
-        driver = types.SimpleNamespace(connect=lambda **_kwargs: connection)
+        captured = {}
+        def connect(**kwargs):
+            captured.update(kwargs)
+            return connection
+        driver = types.SimpleNamespace(connect=connect)
         with patch.dict(sys.modules, {"psycopg": driver}):
             with connect_read_only(self.config, "secret") as active:
                 self.assertIs(active, connection)
                 self.assertEqual(active.statements[0], "SET TRANSACTION READ ONLY")
                 self.assertIn("transaction_read_only", active.statements[1])
+        self.assertEqual(captured["dbname"], "ledger")
+        self.assertEqual(captured["sslmode"], "verify-full")
         self.assertTrue(connection.closed)
 
     def test_connection_error_is_sanitized(self):
@@ -64,9 +70,13 @@ class PostgresSessionTests(unittest.TestCase):
         self.assertNotIn("private-host", str(raised.exception))
         self.assertNotIn("secret", str(raised.exception))
 
-    def test_unverified_tls_modes_are_rejected(self):
+    def test_encrypted_tls_without_certificate_validation_is_supported_explicitly(self):
+        config = PostgresConnectionConfig(host="db.internal", database=None, username="reader", sslmode="require")
+        self.assertIsNone(config.database)
+
+    def test_unencrypted_tls_modes_are_rejected(self):
         with self.assertRaises(ValueError):
-            PostgresConnectionConfig(host="db.internal", database="ledger", username="reader", sslmode="require")
+            PostgresConnectionConfig(host="db.internal", database="ledger", username="reader", sslmode="disable")
 
     def test_dsn_like_host_is_rejected(self):
         with self.assertRaises(ValueError):

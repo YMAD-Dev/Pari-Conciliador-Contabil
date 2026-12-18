@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 import sqlite3
 from typing import Sequence
@@ -16,6 +16,17 @@ from pari_sdk.discovery.postgres import (
     map_company_coverage,
 )
 from .postgres import PostgresConnectionConfig, connect_read_only
+
+
+DATABASES_SQL = """
+SELECT datname
+FROM pg_catalog.pg_database
+WHERE datallowconn
+  AND NOT datistemplate
+  AND pg_catalog.has_database_privilege(current_user, datname, 'CONNECT')
+ORDER BY datname
+LIMIT 101
+"""
 
 
 class DiscoveryContextStore:
@@ -118,8 +129,8 @@ class AlterdataDiscoveryService:
         self.max_company_checks = max_company_checks
 
     def discover(self, connector_instance_id: str, connection: object,
-                 companies: Sequence[EligibleCompany]) -> str:
-        inventory = self.scanner.scan(connection)
+                 companies: Sequence[EligibleCompany], *, database_name: str | None = None) -> str:
+        inventory = self.scanner.scan(connection, database_name=database_name)
         eligible = [company for company in companies if company.active and company.identity_verified]
         coverage = map_company_coverage(
             connection, inventory, eligible, max_checks=self.max_company_checks,
@@ -127,7 +138,48 @@ class AlterdataDiscoveryService:
         return self.store.save(connector_instance_id, inventory, companies, coverage)
 
     def discover_postgres(self, connector_instance_id: str, config: PostgresConnectionConfig,
-                          password: str, companies: Sequence[EligibleCompany]) -> str:
-        """Run the same discovery through a TLS-verified read-only session."""
-        with connect_read_only(config, password) as connection:
-            return self.discover(connector_instance_id, connection, companies)
+                          password: str, companies: Sequence[EligibleCompany]) -> dict:
+        """Discover one configured database or every database the role may connect to."""
+        database_names: list[str]
+        if config.database:
+            database_names = [config.database]
+        else:
+            names: list[str] = []
+            last_error: RuntimeError | None = None
+            for maintenance_database in ("postgres", "template1"):
+                try:
+                    with connect_read_only(replace(config, database=maintenance_database), password) as connection:
+                        rows = connection.execute(DATABASES_SQL).fetchall()
+                    names = [str(row[0]) for row in rows]
+                    break
+                except RuntimeError as error:
+                    last_error = error
+            if not names:
+                if last_error:
+                    raise RuntimeError("Could not enumerate accessible PostgreSQL databases.") from None
+                raise RuntimeError("No connectable PostgreSQL database was found.")
+            if len(names) > 100:
+                raise RuntimeError("The server has more than 100 accessible databases; select a database in advanced settings.")
+            database_names = names
+
+        results: list[dict] = []
+        failures: list[str] = []
+        for database_name in database_names:
+            database_config = replace(config, database=database_name)
+            try:
+                with connect_read_only(database_config, password) as connection:
+                    inventory = self.scanner.scan(connection, database_name=database_name)
+                    eligible = [company for company in companies if company.active and company.identity_verified]
+                    coverage = map_company_coverage(
+                        connection, inventory, eligible, max_checks=self.max_company_checks,
+                    )
+                    run_id = self.store.save(connector_instance_id, inventory, companies, coverage)
+                results.append({
+                    "run_id": run_id, "database": database_name,
+                    "relation_count": len(inventory.relations),
+                })
+            except RuntimeError:
+                failures.append(database_name)
+        if not results:
+            raise RuntimeError("No accessible PostgreSQL database could be inventoried.")
+        return {"runs": results, "failed_databases": failures}

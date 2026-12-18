@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 import unittest
+from contextlib import contextmanager
+from unittest.mock import patch
 
-from pari_core.discovery import AlterdataDiscoveryService, DiscoveryContextStore
+from pari_core.discovery import DATABASES_SQL, AlterdataDiscoveryService, DiscoveryContextStore
+from pari_core.postgres import PostgresConnectionConfig
 from pari_sdk.discovery.postgres import (
     DiscoveryError,
     EligibleCompany,
@@ -98,6 +102,38 @@ class PostgresDiscoveryTests(unittest.TestCase):
         self.assertTrue(checks)
         self.assertTrue(all("%s" in query for query, _ in checks))
         self.assertTrue(all(params in {("42",), (42,)} for _, params in checks))
+
+    def test_auto_discovers_and_inventories_every_accessible_database(self):
+        database_connection = sqlite3.connect(":memory:", isolation_level=None)
+        database_connection.row_factory = sqlite3.Row
+        store = DiscoveryContextStore(database_connection)
+        configured = PostgresConnectionConfig(host="db.internal", database=None, username="reader", sslmode="prefer")
+        connections = []
+
+        class DatabaseListConnection:
+            def execute(self, query, params=()):
+                self.query = query
+                return FakeCursor([("accounting_db",), ("payroll_db",)])
+
+        @contextmanager
+        def fake_connect(config, _password):
+            connections.append(config.database)
+            yield DatabaseListConnection() if config.database == "postgres" else FakeConnection()
+
+        service = AlterdataDiscoveryService(store)
+        with patch("pari_core.discovery.connect_read_only", side_effect=fake_connect):
+            discovery = service.discover_postgres("alterdata-instance", configured, "secret", companies=())
+
+        runs = discovery["runs"]
+        self.assertEqual(discovery["failed_databases"], [])
+        self.assertEqual([item["database"] for item in runs], ["accounting_db", "payroll_db"])
+        self.assertEqual([item["relation_count"] for item in runs], [4, 4])
+        self.assertEqual(connections, ["postgres", "accounting_db", "payroll_db"])
+        inventories = [json.loads(row[0]) for row in database_connection.execute(
+            "SELECT inventory_json FROM discovery_runs ORDER BY created_at, id"
+        ).fetchall()]
+        self.assertEqual({item["database_name"] for item in inventories}, {"accounting_db", "payroll_db"})
+        database_connection.close()
 
     def test_rejects_excessive_company_checks_before_querying(self):
         inventory = PostgresCatalogScanner().scan(self.connection)

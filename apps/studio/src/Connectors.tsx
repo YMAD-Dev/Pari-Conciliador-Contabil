@@ -35,13 +35,13 @@ export default function Connectors({ snapshot, run, busy, error }: PageProps) {
         return <article className="panel catalog-item" key={manifest.id}><span className="connector-icon">{manifest.category === 'accounting' ? <PlugZap size={26} /> : <FolderOpen size={26} />}</span><div className="catalog-description"><span className="pill blue"><FlaskConical size={13} />{nibo ? 'Experimental' : alterdata ? 'Somente leitura' : 'Demonstração'}</span><h2>{manifest.name}</h2><p>{nibo ? 'Teste uma consulta somente leitura com token armazenado no Cofre. A validação não importa nem altera agendamentos.' : alterdata ? 'Inventarie schemas, tabelas, views, colunas, chaves e índices da instalação autorizada. A associação por empresa é outra etapa.' : manifest.category === 'accounting' ? 'Conheça os contratos contábeis com exemplos sintéticos.' : 'Explore metadados de documentos virtuais, sem ler arquivos do computador.'}</p><div className="capability-list">{manifest.capabilities.map(capability => <span key={capability}>{capabilityLabel(capability)}</span>)}</div></div><div className="catalog-action"><span>v{manifest.version}</span><Button variant="secondary" disabled={busy} onClick={() => setAdding(manifest)}><Plus size={16} />Adicionar</Button></div></article>;
       })}</div><div className="private-package"><div><ShieldCheck size={21} /><span><strong>Tem um conector independente?</strong><small>Confira compatibilidade e permissões do manifesto. Nenhum código externo será instalado ou executado.</small></span></div><Button variant="secondary" disabled={busy} onClick={async () => { const result = await run<InspectResult>('manifest.inspect-file'); if (result && !result.canceled) setInspected(result); }}><Upload size={16} />Inspecionar manifesto</Button></div></>}
     </section>
-    {(adding || editing) && <ConnectionForm manifest={adding ?? editing!.manifest} instance={editing} run={run} busy={busy} error={error} onClose={() => { setAdding(null); setEditing(null); if (adding) setTab('installed'); }} />}
+    {(adding || editing) && <ConnectionForm manifest={adding ?? editing!.manifest} instance={editing} snapshot={snapshot} run={run} busy={busy} error={error} onClose={() => { setAdding(null); setEditing(null); if (adding) setTab('installed'); }} />}
     {removing && <Dialog title="Remover conexão?" busy={busy} error={error} onClose={() => setRemoving(null)}><p>A instância <strong>{removing.label}</strong> será removida. As credenciais vinculadas serão revogadas. O histórico de auditoria será preservado.</p><div className="form-actions"><Button variant="secondary" disabled={busy} onClick={() => setRemoving(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={async () => { if (await run('connector.remove', { id: removing.id }, 'Conexão removida e credenciais vinculadas revogadas.')) setRemoving(null); }}>{busy ? <Busy /> : <><Trash2 size={16} />Remover conexão</>}</Button></div></Dialog>}
     {inspected && <Dialog title="Manifesto inspecionado" onClose={() => setInspected(null)}><h3>{inspected.name}</h3><p>Versão {inspected.version}</p><div className="capability-list">{inspected.capabilities.map(capability => <span key={capability}>{capabilityLabel(capability)}</span>)}</div><Notice>{inspected.message}</Notice><h3>Permissões declaradas</h3><ul className="plain-list">{inspected.permissions.map(permission => <li key={permission}>{permission}</li>)}</ul></Dialog>}
   </>;
 }
 
-function ConnectionForm({ manifest, instance, run, busy, error, onClose }: Pick<PageProps, 'run' | 'busy' | 'error'> & { manifest: Manifest; instance: ConnectorInstance | null; onClose: () => void }) {
+function ConnectionForm({ manifest, instance, snapshot, run, busy, error, onClose }: Pick<PageProps, 'snapshot' | 'run' | 'busy' | 'error'> & { manifest: Manifest; instance: ConnectorInstance | null; onClose: () => void }) {
   const [label, setLabel] = useState(instance?.label ?? manifest.name);
   const [size, setSize] = useState(instance?.sample_size ?? 3);
   const [companyId, setCompanyId] = useState(String(instance?.configuration.company_id ?? ''));
@@ -49,20 +49,76 @@ function ConnectionForm({ manifest, instance, run, busy, error, onClose }: Pick<
   const [port, setPort] = useState(String(instance?.configuration.port ?? 5432));
   const [database, setDatabase] = useState(String(instance?.configuration.database ?? ''));
   const [username, setUsername] = useState(String(instance?.configuration.username ?? ''));
-  const [sslmode, setSslmode] = useState(String(instance?.configuration.sslmode ?? 'verify-full'));
+  const [password, setPassword] = useState('');
+  const [sslmode, setSslmode] = useState(String(instance?.configuration.sslmode ?? 'require'));
   const [sslrootcert, setSslrootcert] = useState(String(instance?.configuration.sslrootcert ?? ''));
+  const [advanced, setAdvanced] = useState(false);
+  const [pendingInstanceId, setPendingInstanceId] = useState('');
   const nibo = manifest.id === 'nibo.finance';
   const alterdata = manifest.id === 'alterdata.postgres';
+
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const payload = { ...(instance ? { id: instance.id } : { connector_id: manifest.id }), label, sample_size: nibo || alterdata ? 1 : size,
-      ...(nibo ? { company_id: companyId.trim() } : {}),
-      ...(alterdata ? { host: host.trim(), port: Number(port), database: database.trim(), username: username.trim(), sslmode, sslrootcert: sslrootcert.trim() || null } : {}) };
-    const result = await run(instance ? 'connector.configure' : 'connector.install', payload, instance ? 'Configuration saved.' : nibo ? 'Nibo connector added. Store its token in the Vault before testing.' : alterdata ? 'Alterdata connection added. Store its password in the Vault before discovery.' : 'Demo connection added.');
+    if (alterdata) {
+      let instanceId = instance?.id ?? pendingInstanceId;
+      if (!instanceId) {
+        const previousIds = new Set(snapshot.instances.map(item => item.id));
+        const created = await run<{ instances: ConnectorInstance[] }>('connector.install', {
+          connector_id: manifest.id, label: label.trim() || manifest.name, sample_size: 1,
+          host: host.trim(), port: Number(port), database: database.trim() || null,
+          username: username.trim(), sslmode, sslrootcert: sslrootcert.trim() || null,
+        });
+        if (!created) return;
+        instanceId = created.instances.find(item => item.connector_id === manifest.id && !previousIds.has(item.id))?.id ?? '';
+        if (!instanceId) return;
+        setPendingInstanceId(instanceId);
+      } else {
+        const updated = await run('connector.configure', {
+          id: instanceId, label: label.trim() || manifest.name, sample_size: 1,
+          host: host.trim(), port: Number(port), database: database.trim() || null,
+          username: username.trim(), sslmode, sslrootcert: sslrootcert.trim() || null,
+        });
+        if (!updated) return;
+      }
+      let credentialId = snapshot.credentials.find(item => item.instance_id === instanceId && !item.revoked)?.id ?? '';
+      if (password) {
+        const stored = await run<{ id: string }>('vault.store', {
+          label: 'Senha PostgreSQL', value: password, instance_id: instanceId,
+        }, 'Senha protegida no Cofre deste computador.');
+        if (!stored) return;
+        credentialId = stored.id;
+        setPassword('');
+      }
+      if (!credentialId) return;
+      const discovered = await run('alterdata.discover', { id: instanceId, credential_id: credentialId }, 'Descoberta finalizada. Confira o resultado na conexao.');
+      if (discovered) onClose();
+      return;
+    }
+
+    const payload = { ...(instance ? { id: instance.id } : { connector_id: manifest.id }), label,
+      sample_size: nibo ? 1 : size, ...(nibo ? { company_id: companyId.trim() } : {}) };
+    const result = await run(instance ? 'connector.configure' : 'connector.install', payload,
+      instance ? 'Configuração salva.' : nibo ? 'Conector Nibo adicionado. Cadastre o token no Cofre para testar.' : 'Conexão demonstrativa adicionada.');
     if (result) onClose();
   };
-  return <Dialog title={instance ? 'Configurar conexão' : 'Adicionar conexão'} busy={busy} error={error} onClose={onClose}><p>{manifest.name} <span className="version">v{manifest.version}</span></p><form onSubmit={event => { void save(event); }}><label className="field">Nome da conexão<input autoFocus value={label} onChange={event => setLabel(event.target.value)} maxLength={80} required /></label>
-    {nibo && <label className="field">Identificador da empresa no Pari<input value={companyId} onChange={event => setCompanyId(event.target.value)} maxLength={128} required /><small>Use um identificador já confirmado no Pari. O teste consulta somente a conta Nibo vinculada a este token.</small></label>}
-    {alterdata ? <><label className="field">Servidor PostgreSQL<input value={host} onChange={event => setHost(event.target.value)} autoComplete="off" required /></label><div style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 1fr) minmax(0, 2fr)', gap: 12 }}><label className="field">Porta<input type="number" min="1" max="65535" value={port} onChange={event => setPort(event.target.value)} required /></label><label className="field">Banco de dados<input value={database} onChange={event => setDatabase(event.target.value)} required /></label></div><label className="field">Usuário PostgreSQL<input value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required /></label><label className="field">Validação TLS<select value={sslmode} onChange={event => setSslmode(event.target.value)}><option value="verify-full">Certificado e nome do servidor</option><option value="verify-ca">Autoridade certificadora</option></select></label><label className="field">Caminho do certificado CA (opcional)<input value={sslrootcert} onChange={event => setSslrootcert(event.target.value)} autoComplete="off" /><small>A senha fica separada desta configuração e protegida pelo Cofre do sistema.</small></label></> : !nibo && <label className="field">Tamanho da amostra<select value={size} onChange={event => setSize(Number(event.target.value))}><option value={1}>1 registro sintético</option><option value={2}>2 registros sintéticos</option><option value={3}>3 registros sintéticos</option></select></label>}
-    <h3>Capacidades desta conexão</h3><div className="capability-list">{manifest.capabilities.map(capability => <span key={capability}>{capabilityLabel(capability)}</span>)}</div><Notice><strong>{nibo ? 'Acesso externo somente após teste explicito' : alterdata ? 'Descoberta do catalogo PostgreSQL somente leitura' : 'Acesso somente a demonstração'}</strong>{nibo ? 'O token fica no Cofre do sistema operacional. O teste usa GET no endpoint fixo de agendamentos e não grava dados no Pari.' : alterdata ? 'A descoberta exige conta PostgreSQL autorizada com SELECT e TLS verificado. Salva metadados localmente sem ler linhas das tabelas. O vínculo por empresa depende do provedor de elegibilidade.' : 'Le dados sintéticos. Nao acessa pastas, rede ou credenciais.'}</Notice><div className="form-actions"><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={busy || (nibo && !companyId.trim()) || (alterdata && (!host.trim() || !database.trim() || !username.trim() || !Number(port)))}>{busy ? <Busy /> : instance ? 'Salvar configuração' : 'Adicionar conex\u00e3o'}</Button></div></form></Dialog>;
+
+  return <Dialog title={alterdata ? (instance ? 'Alterdata' : 'Conectar ao Alterdata') : instance ? 'Configurar conexão' : 'Adicionar conexão'} busy={busy} error={error} onClose={onClose}>
+    {!alterdata && <p>{manifest.name} <span className="version">v{manifest.version}</span></p>}
+    <form onSubmit={event => { void save(event); }}>
+      {alterdata ? <>
+        <label className="field">Servidor ou IP<input autoFocus value={host} onChange={event => setHost(event.target.value)} placeholder="Ex.: 192.168.1.10" autoComplete="off" required /></label>
+        <label className="field">Usuário<input value={username} onChange={event => setUsername(event.target.value)} placeholder="Usuário do banco Alterdata" autoComplete="username" required /></label>
+        {<label className="field">Senha<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" required={!instance && !pendingInstanceId} /><small>A senha é salva diretamente no Cofre deste computador.</small></label>}
+        <Notice>O Pari usa a porta padrão 5432 e localiza os bancos acessíveis. A descoberta lê estruturas, sem ler lançamentos.</Notice>
+        <button className="text-button" type="button" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>{'Detalhes tecnicos'}</button>
+        {advanced && <div className="connector-advanced"><label className="field">Nome do banco (deixe vazio para localizar automaticamente)<input value={database} onChange={event => setDatabase(event.target.value)} placeholder="Localizar automaticamente" autoComplete="off" /></label><div style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 1fr) minmax(0, 2fr)', gap: 12 }}><label className="field">Porta<input type="number" min="1" max="65535" value={port} onChange={event => setPort(event.target.value)} required /></label><label className="field">Seguranca da conexao<select value={sslmode} onChange={event => setSslmode(event.target.value)}><option value="prefer">TLS quando disponivel</option><option value="require">Exigir criptografia</option><option value="verify-ca">Validar certificado da empresa</option><option value="verify-full">Validar certificado e nome do servidor</option></select></label></div>{(sslmode === 'verify-ca' || sslmode === 'verify-full') && <label className="field">Caminho do certificado CA<input value={sslrootcert} onChange={event => setSslrootcert(event.target.value)} autoComplete="off" placeholder="Opcional" /></label>}<label className="field">Nome da conexao<input value={label} onChange={event => setLabel(event.target.value)} maxLength={80} /></label><small>TLS automatico criptografa a conexao quando o servidor oferece suporte. Se nao oferecer, os dados podem trafegar sem criptografia; use somente em rede confiavel.</small></div>}
+        {instance && <p className="muted">Deixe a senha vazia para usar a credencial ja salva.</p>}
+      </> : <>
+        <label className="field">Nome da conexão<input autoFocus value={label} onChange={event => setLabel(event.target.value)} maxLength={80} required /></label>
+        {nibo ? <label className="field">Identificador da empresa no Pari<input value={companyId} onChange={event => setCompanyId(event.target.value)} maxLength={128} required /><small>Use um identificador já confirmado no cadastro do Pari. O teste consulta somente o Nibo vinculado ao token.</small></label> : <label className="field">Tamanho da amostra<select value={size} onChange={event => setSize(Number(event.target.value))}><option value={1}>1 registro sintético</option><option value={2}>2 registros sintéticos</option><option value={3}>3 registros sintéticos</option></select></label>}
+        <h3>Capacidades desta conexão</h3><div className="capability-list">{manifest.capabilities.map(capability => <span key={capability}>{capabilityLabel(capability)}</span>)}</div><Notice><strong>{nibo ? 'Acesso externo somente após teste explícito' : 'Acesso limitado à demonstração'}</strong>{nibo ? 'O token fica no Cofre do sistema operacional. O teste usa GET no endpoint fixo de agendamentos e não grava dados no Pari.' : 'Permissão: leitura de dados sintéticos. Nenhuma pasta, rede ou credencial é acessada.'}</Notice>
+      </>}
+      <div className="form-actions"><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={busy || (nibo && !companyId.trim()) || (alterdata && (!host.trim() || !username.trim() || (!instance && !pendingInstanceId && !password)))}>{busy ? <Busy /> : alterdata ? 'Conectar e localizar bancos' : instance ? 'Salvar configuração' : 'Adicionar conexão'}</Button></div>
+    </form>
+  </Dialog>;
 }
