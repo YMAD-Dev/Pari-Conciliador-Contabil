@@ -32,6 +32,86 @@ class SourceContextTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
+    def configure_dimension(self):
+        definition = {'label': 'Categoria revisada', 'column': 'kind', 'labels': {'X': 'Categoria confirmada'},
+                      'evidence_sha256': ['e' * 64], 'notes': 'Aplicar apenas os codigos documentados.'}
+        company = tuple(self.db.execute('SELECT * FROM source_company_directory').fetchone())
+        self.service.import_profile('source', {**self.profile, 'dimensions': {'shared_entries': {'category': definition}}})
+        self.db.execute('INSERT INTO source_company_directory VALUES(?,?,?,?,?,?)', company)
+        inventory = json.loads(self.db.execute('SELECT inventory_json FROM discovery_runs').fetchone()[0])
+        next(r for r in inventory['relations'] if r['name'] == 'shared')['columns'].append({'name': 'kind', 'data_type': 'character varying'})
+        self.db.execute('UPDATE discovery_runs SET inventory_json=?', (json.dumps(inventory),))
+        now = datetime.now(timezone.utc)
+        identity = FiscalIdentity(country='BR', scheme='CNPJ', value='04252011000110', verified=True)
+        self.service.apply_eligibility('source', 'test.provider', (CustomerEligibility(fiscal_identity=identity, status=EligibilityStatus.ACTIVE, provider_id='test.provider', checked_at=now, valid_until=now + timedelta(minutes=15)),), 'a' * 64)
+        return definition
+
+    def dimension_summary(self, groups):
+        calls = []
+        now = datetime.now(timezone.utc)
+        class Connection:
+            def transaction(self): return nullcontext()
+            def execute(self, query, params): calls.append((query, params)); return self
+            def fetchone(self): return (3, now.date(), now.date())
+            def fetchall(self): return groups
+        @contextmanager
+        def connect(*args): yield Connection()
+        with patch('pari_core.source_context.connect_read_only', side_effect=connect):
+            result = self.service.summarize_company('source', '42', PostgresConnectionConfig(host='db.test', database='ledger', username='reader'), 'synthetic-password')
+        classified = next(r for r in result['sources'] if r.get('entity') == 'shared_entries')
+        return result, classified, calls
+
+    def test_documented_dimensions_bind_company_and_preserve_unknown_and_null_codes(self):
+        self.configure_dimension()
+        result, source, calls = self.dimension_summary([('X', 1), ('Z', 1), (None, 1)])
+        self.assertEqual(result['status'], 'PARTIAL')
+        classification = source['classifications'][0]
+        self.assertEqual(classification['status'], 'UNMAPPED_CODES')
+        self.assertTrue(classification['groups'][0]['mapped'])
+        self.assertTrue(all(not g['mapped'] for g in classification['groups'][1:]))
+        query, params = next(c for c in calls if 'GROUP BY' in c[0])
+        self.assertIn('WHERE "company_id" IN (%s)', query)
+        self.assertEqual(params, (42,))
+
+    def test_dimensions_reject_unproven_rules_and_bound_group_cardinality(self):
+        definition = self.configure_dimension()
+        with self.assertRaises(SourceContextError):
+            parse_profile({**self.profile, 'dimensions': {'shared_entries': {'category': {**definition, 'evidence_sha256': []}}}})
+        result, source, _ = self.dimension_summary([(str(n), 1) for n in range(33)])
+        self.assertEqual(source['classifications'][0]['status'], 'LIMIT_EXCEEDED')
+        self.assertEqual(source['classifications'][0]['groups'], [])
+        self.assertEqual(result['status'], 'PARTIAL')
+
+    def test_dimensions_detect_changed_source_and_accept_exact_supported_codes(self):
+        self.configure_dimension()
+        result, source, _ = self.dimension_summary([('X', 2)])
+        self.assertEqual(source['classifications'][0]['status'], 'SOURCE_CHANGED')
+        result, source, _ = self.dimension_summary([('X', 3)])
+        self.assertEqual(source['classifications'][0]['status'], 'COMPLETE')
+        self.assertEqual(result['status'], 'PASS')
+
+    def test_sign_dimension_requires_numeric_source_and_keeps_nonfinite_unmapped(self):
+        self.configure_dimension()
+        profile = self.service.profile('source')
+        definition = profile['dimensions']['shared_entries']['category']
+        definition.update(mode='sign', labels={'negative': 'Debito revisado', 'positive': 'Credito revisado'})
+        self.db.execute('UPDATE source_mapping_profiles SET profile_json=? WHERE instance_id=?', (json.dumps(parse_profile(profile)), 'source'))
+        _, source, _ = self.dimension_summary([('negative', 3)])
+        self.assertEqual(source['classifications'][0]['status'], 'UNSUPPORTED_TYPE')
+        inventory = json.loads(self.db.execute('SELECT inventory_json FROM discovery_runs').fetchone()[0])
+        next(c for r in inventory['relations'] if r['name'] == 'shared' for c in r['columns'] if c['name'] == 'kind')['data_type'] = 'double precision'
+        self.db.execute('UPDATE discovery_runs SET inventory_json=?', (json.dumps(inventory),))
+        result, source, calls = self.dimension_summary([('negative', 1), ('positive', 1), ('non_finite', 1)])
+        self.assertEqual(result['status'], 'PARTIAL')
+        self.assertFalse(source['classifications'][0]['groups'][-1]['mapped'])
+        query, params = next(c for c in calls if 'GROUP BY' in c[0])
+        self.assertIn("::text IN ('NaN','Infinity','-Infinity')", query)
+        self.assertIn('WHERE "company_id" IN (%s)', query)
+        self.assertEqual(params, (42,))
+        definition['labels']['non_finite'] = 'Credito'
+        with self.assertRaises(SourceContextError):
+            parse_profile(profile)
+
     def test_trusted_snapshot_requires_current_provider_and_unique_exact_tax_identity(self):
         now = datetime.now(timezone.utc)
         payload = {'provider_id': 'test.provider', 'checked_at': now.isoformat(),
@@ -155,10 +235,13 @@ class SourceContextTests(unittest.TestCase):
         identity = FiscalIdentity(country='BR', scheme='CNPJ', value='04252011000110', verified=True)
         self.service.apply_eligibility('source', 'test.provider', (CustomerEligibility(fiscal_identity=identity, status=EligibilityStatus.ACTIVE, provider_id='test.provider', checked_at=now, valid_until=now + timedelta(minutes=15)),), 'a' * 64)
         calls = []
+        missing_references = 0
         class Connection:
             def transaction(self): return nullcontext()
             def execute(self, query, params): calls.append((query, params)); self.query = query; return self
-            def fetchone(self): return (2,) if 'FROM "ledger"."accounts"' in self.query else (2, now.date(), now.date())
+            def fetchone(self):
+                if 'NOT EXISTS' in self.query: return (2, 0, missing_references)
+                return (2,) if 'FROM "ledger"."accounts"' in self.query else (2, now.date(), now.date())
         @contextmanager
         def connect(*args): yield Connection()
         with patch('pari_core.source_context.connect_read_only', side_effect=connect):
@@ -167,6 +250,18 @@ class SourceContextTests(unittest.TestCase):
         query, params = next(c for c in calls if 'FROM "ledger"."accounts"' in c[0])
         self.assertIn('"plan_id" IN (SELECT DISTINCT "plan_id" FROM "ledger"."shared" WHERE "company_id" IN (%s))', query)
         self.assertEqual(params, (42,))
+        coverage_query, coverage_params = next(c for c in calls if 'NOT EXISTS' in c[0])
+        self.assertIn('s."company_id" IN (%s)', coverage_query)
+        self.assertIn('t."plan_id"=s."plan_id"', coverage_query)
+        self.assertEqual(coverage_params, (42,))
+        self.assertEqual(next(s for s in result['sources'] if s.get('entity') == 'chart_accounts')['link_coverage']['missing_reference_records'], 0)
+        missing_references = 1
+        with patch('pari_core.source_context.connect_read_only', side_effect=connect):
+            partial = self.service.summarize_company('source', '42', PostgresConnectionConfig(host='db.test', database='ledger', username='reader'), 'synthetic-password')
+        self.assertEqual(partial['status'], 'PARTIAL')
+        linked_source = next(s for s in partial['sources'] if s.get('entity') == 'chart_accounts')
+        self.assertEqual(linked_source['link_coverage']['status'], 'MISSING_REFERENCES')
+        self.assertEqual(linked_source['link_coverage']['missing_reference_records'], 1)
 
 
 if __name__ == '__main__':

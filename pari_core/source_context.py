@@ -45,7 +45,7 @@ def valid_tax_id(value: str) -> bool:
 
 def parse_profile(raw: object) -> dict:
     keys = {"version", "database", "reviewed_at", "directory", "schema_modules", "families", "shared", "suffix_width"}
-    if not isinstance(raw, dict) or not keys <= set(raw) or set(raw) - keys - {"eligibility_provider", "linked"} or raw["version"] != 1:
+    if not isinstance(raw, dict) or not keys <= set(raw) or set(raw) - keys - {"eligibility_provider", "linked", "dimensions"} or raw["version"] != 1:
         raise SourceContextError("Perfil de descoberta incompatível.")
     if not isinstance(raw["database"], str) or not raw["database"]:
         raise SourceContextError("O perfil precisa indicar o banco de origem.")
@@ -93,6 +93,30 @@ def parse_profile(raw: object) -> dict:
             raise SourceContextError('Entidade vinculada invalida.')
         if raw['shared'].get(source, {}).get('company_column') != rule['source_company_column']:
             raise SourceContextError('O vinculo exige uma origem com escopo de empresa revisado.')
+    dimensions = raw.get('dimensions', {})
+    if not isinstance(dimensions, dict) or len(dimensions) > 100:
+        raise SourceContextError('Classificacoes de fonte invalidas.')
+    entities = set(raw['families'].values()) | {r['entity'] for r in raw['shared'].values()} | {r['entity'] for r in linked.values()}
+    for entity, definitions in dimensions.items():
+        if entity not in entities or not isinstance(definitions, dict) or not 1 <= len(definitions) <= 2:
+            raise SourceContextError('A classificacao exige uma entidade de fonte revisada.')
+        for name, definition in definitions.items():
+            required = {'label', 'column', 'labels', 'evidence_sha256', 'notes'}
+            if not isinstance(name, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,39}', name) or not isinstance(definition, dict) or not required <= set(definition) or set(definition) - required - {'mode'}:
+                raise SourceContextError('Definicao de classificacao invalida.')
+            if definition.get('mode', 'code') not in {'code', 'sign'}:
+                raise SourceContextError('Modo de classificacao invalido.')
+            quote_identifier(definition['column'])
+            if not isinstance(definition['label'], str) or not 1 <= len(definition['label']) <= 80 or not isinstance(definition['notes'], str) or len(definition['notes']) > 1000:
+                raise SourceContextError('Descricao de classificacao invalida.')
+            labels = definition['labels']
+            if not isinstance(labels, dict) or not 1 <= len(labels) <= 32 or any(not isinstance(k, str) or not 1 <= len(k) <= 40 or not isinstance(v, str) or not 1 <= len(v) <= 160 for k, v in labels.items()):
+                raise SourceContextError('Codigos de classificacao invalidos.')
+            if definition.get('mode') == 'sign' and set(labels) - {'negative', 'positive', 'zero'}:
+                raise SourceContextError('Rotulos de sinal invalidos.')
+            evidence = definition['evidence_sha256']
+            if not isinstance(evidence, list) or not 1 <= len(evidence) <= 8 or any(not isinstance(h, str) or not re.fullmatch(r'[a-f0-9]{64}', h) for h in evidence):
+                raise SourceContextError('A classificacao precisa de evidencia rastreavel.')
     return raw
 
 
@@ -313,6 +337,7 @@ class SourceContextService:
                 'period_columns': [c['name'] for c in relation['columns'] if c['data_type'] in {'date', 'timestamp without time zone', 'timestamp with time zone'}],
                 'content_read': False, 'collection_allowed': bool(company['eligible'] and scope != 'candidate_only'),
                 **({'link': linked} if linked else {}),
+                'dimensions': profile.get('dimensions', {}).get(linked['entity'] if linked else profile['families'].get(family) if suffix else shared['entity'] if shared else None, {}),
             })
         context = {'company': company, 'schema_fingerprint': inventory['fingerprint'], 'profile_sha256': hashlib.sha256(json.dumps(profile, ensure_ascii=False, sort_keys=True).encode()).hexdigest(), 'captured_at': inventory['captured_at'],
                    'locations': locations, 'collection_allowed': company['eligible'], 'reason': 'ELIGIBLE' if company['eligible'] else company['eligibility']}
@@ -376,7 +401,31 @@ class SourceContextService:
                     for n, column in enumerate(dates):
                         minimum, maximum = values[1 + 2*n:3 + 2*n]
                         periods[column] = {'min': minimum.isoformat() if minimum is not None else None, 'max': maximum.isoformat() if maximum is not None else None}
-                    results.append({'schema': location['schema'], 'relation': location['relation'], 'entity': location['entity'], 'records': values[0], 'periods': periods, 'status': 'PASS'})
+                    breakdowns = self.classify_source(instance_id, external_id, connection, location, relation, where, params, values[0])
+                    complete = all(b['status'] in {'COMPLETE', 'EMPTY'} for b in breakdowns)
+                    link_coverage = None
+                    if location['scope'] == 'reviewed_link':
+                        link = location['link']
+                        source_schema, source_name = link['source_relation'].split('.')
+                        source_key = 's.' + quote_identifier(link['source_key'])
+                        target_key = 't.' + quote_identifier(link['target_key'])
+                        source_scope = 's.' + quote_identifier(link['source_company_column']) + ' IN (' + ','.join('%s' for _ in params) + ')'
+                        coverage_query = ('SELECT COUNT(*), SUM(CASE WHEN ' + source_key + ' IS NULL THEN 1 ELSE 0 END), '
+                                          'SUM(CASE WHEN ' + source_key + ' IS NOT NULL AND NOT EXISTS (SELECT 1 FROM '
+                                          + quote_identifier(location['schema']) + '.' + quote_identifier(location['relation']) + ' t WHERE '
+                                          + target_key + '=' + source_key + ') THEN 1 ELSE 0 END) FROM '
+                                          + quote_identifier(source_schema) + '.' + quote_identifier(source_name) + ' s WHERE ' + source_scope)
+                        if not next(c for c in self.companies(instance_id) if c['external_id'] == external_id)['eligible']:
+                            raise SourceContextError('A elegibilidade venceu durante a verificacao dos vinculos.')
+                        with connection.transaction():
+                            source_count, nulls, missing = connection.execute(coverage_query, params).fetchone()
+                        link_coverage = {'source_records': source_count, 'null_reference_records': nulls or 0,
+                                         'missing_reference_records': missing or 0,
+                                         'status': 'MISSING_REFERENCES' if nulls or missing else 'COMPLETE'}
+                        complete = complete and link_coverage['status'] == 'COMPLETE'
+                    results.append({'schema': location['schema'], 'relation': location['relation'], 'entity': location['entity'], 'records': values[0], 'periods': periods,
+                                    'classifications': breakdowns, 'classification_status': 'NOT_CONFIGURED' if not breakdowns else 'COMPLETE' if all(b['status'] in {'COMPLETE', 'EMPTY'} for b in breakdowns) else 'PARTIAL',
+                                    **({'link_coverage': link_coverage} if link_coverage else {}), 'status': 'PASS' if complete else 'PARTIAL'})
                 except Exception:
                     results.append({'schema': location['schema'], 'relation': location['relation'], 'status': 'SOURCE_ERROR'})
         result = {'status': 'PARTIAL' if any(r['status'] != 'PASS' for r in results) else 'PASS',
@@ -387,3 +436,45 @@ class SourceContextService:
                   'notice': 'Contagens e intervalos nao constituem balancete nem conciliacao contabil.'}
         self.db.execute('INSERT INTO source_company_summaries VALUES(?,?,?,?,?)', (str(uuid4()), instance_id, external_id, result['checked_at'], json.dumps(result, ensure_ascii=False)))
         return result
+
+    def classify_source(self, instance_id, external_id, connection, location, relation, where, params, expected_records):
+        """Apply reviewed exact code labels; unknown codes never become a default class."""
+        results = []
+        available_columns = {c['name']: c for c in relation['columns']}
+        for name, definition in location.get('dimensions', {}).items():
+            if not next(c for c in self.companies(instance_id) if c['external_id'] == external_id)['eligible']:
+                raise SourceContextError('A elegibilidade venceu durante a classificacao.')
+            base = {'dimension': name, 'label': definition['label'], 'column': definition['column'],
+                    'mode': definition.get('mode', 'code'), 'evidence_sha256': definition['evidence_sha256'], 'notes': definition['notes']}
+            if definition['column'] not in available_columns:
+                results.append({**base, 'status': 'MISSING_COLUMN', 'groups': []})
+                continue
+            numeric_types = {'smallint', 'integer', 'bigint', 'numeric', 'decimal', 'real', 'double precision'}
+            supported_types = numeric_types if base['mode'] == 'sign' else {'smallint', 'integer', 'bigint', 'character varying', 'character', 'text', 'boolean'}
+            if available_columns[definition['column']]['data_type'] not in supported_types:
+                results.append({**base, 'status': 'UNSUPPORTED_TYPE', 'groups': []})
+                continue
+            column = quote_identifier(definition['column'])
+            expression = column
+            if base['mode'] == 'sign':
+                expression = f"CASE WHEN {column}::text IN ('NaN','Infinity','-Infinity') THEN 'non_finite' WHEN {column}<0 THEN 'negative' WHEN {column}>0 THEN 'positive' WHEN {column}=0 THEN 'zero' ELSE NULL END"
+            query = 'SELECT ' + expression + ', COUNT(*) FROM ' + quote_identifier(location['schema']) + '.' + quote_identifier(location['relation']) + where + ' GROUP BY 1 ORDER BY 1 LIMIT 33'
+            try:
+                with connection.transaction():
+                    rows = connection.execute(query, params).fetchall()
+                if len(rows) > 32:
+                    results.append({**base, 'status': 'LIMIT_EXCEEDED', 'groups': []})
+                    continue
+                groups = []
+                for value, count in rows:
+                    key = str(value) if value is not None else None
+                    too_long = key is not None and len(key) > 40
+                    if too_long:
+                        key = '[VALUE_TOO_LONG]'
+                    label = None if too_long else definition['labels'].get(key)
+                    groups.append({'source_code': key, 'label': label or 'Sem classificacao confirmada', 'records': count, 'mapped': label is not None})
+                status = 'SOURCE_CHANGED' if sum(g['records'] for g in groups) != expected_records else 'EMPTY' if not groups else 'COMPLETE' if all(g['mapped'] for g in groups) else 'UNMAPPED_CODES'
+                results.append({**base, 'status': status, 'groups': groups})
+            except Exception:
+                results.append({**base, 'status': 'SOURCE_ERROR', 'groups': []})
+        return results

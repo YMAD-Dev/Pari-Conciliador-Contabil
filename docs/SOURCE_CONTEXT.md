@@ -32,6 +32,18 @@ Aggregate queries bind company values in a subquery and limit the target to keys
 
 For the desktop activity flow, see [Private customer activity provider](ELIGIBILITY_PROVIDER.md).
 
+## Classificações documentadas por implantação
+
+O perfil pode definir `dimensions` por entidade de fonte. Cada dimensão declara `label`, `column`, `labels` (código exato → descrição), `evidence_sha256` e `notes`. São aceitas até duas dimensões por entidade e 32 códigos por dimensão. O perfil exige evidências rastreáveis; o hash identifica a referência revisada, sem substituir sua validação de negócio.
+
+Os resumos consultam apenas contagens por código dentro do mesmo escopo de empresa. A elegibilidade é conferida antes de cada consulta, com identificadores citados e valores de empresa parametrizados. Nenhuma regra contém SQL executável. Valores desconhecidos e nulos permanecem sem classificação; não há categoria padrão implícita.
+
+Colunas ausentes, tipos incompatíveis, excesso de categorias ou mudança no total de registros tornam a classificação parcial. O resultado mantém códigos, contagens, estado e hashes de evidência. Consultas entre momentos diferentes podem observar alterações da fonte; divergências são registradas, sem ajustar números para forçar igualdade. Regras específicas de fornecedor e documentos de clientes permanecem privados.
+
+O modo opcional `sign` aceita colunas numéricas e rótulos para `negative`, `positive` e `zero`. A consulta usa uma expressão fixa, sem SQL no perfil, e retorna somente contagens. Valores nulos ou não finitos permanecem sem classificação. O significado contábil de cada sinal precisa ser comprovado na implantação; o mecanismo não define uma convenção universal de débito/crédito nem converte valores em centavos.
+
 ## Private installation boundary
+
+Os vínculos também verificam as referências da origem dentro do escopo da empresa. Referências nulas ou sem correspondência no destino tornam a fonte parcial; os registros encontrados continuam disponíveis no resumo. A interface apresenta contagens, classificações e lacunas, com o JSON recolhido em detalhes técnicos. Um cadastro global de terceiros não passa a pertencer exclusivamente à empresa por ser referenciado por ela.
 
 Profiles, fiscal identities, directory contents, source inventories, coverage snapshots and credentials stay out of the public repository. A profile imported by a deployment operator does not establish universal vendor schema semantics. The public core provides the mechanism and contract. A particular provider, source profile and business mappings need separate live validation.

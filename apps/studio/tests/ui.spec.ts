@@ -26,9 +26,10 @@ const windowMocks = `(() => {
     if(op==='nibo.mcp.connect'){niboStatus={status:'waiting',message:'Autorize o Pari no navegador.',tools:[]};return {ok:true,data:niboStatus};}
     if(op==='nibo.mcp.status')return {ok:true,data:niboStatus};
     if(op==='source.provider.status')return {ok:true,data:{configured:true,credential_active:true,provider_label:'Provedor sintetico'}};
+    if(op==='source.summary')return {ok:true,data:{status:'PARTIAL',aggregates_only:true,sources:[{schema:'accounting',relation:'entries00042',records:3,status:'PARTIAL',classifications:[{dimension:'category',label:'Categoria revisada',status:'UNMAPPED_CODES',groups:[{source_code:'X',label:'Tipo documentado',records:2,mapped:true},{source_code:'Z',label:'Sem classificacao confirmada',records:1,mapped:false}]}],link_coverage:{source_records:4,null_reference_records:0,missing_reference_records:1}}]}};
     if(op==='source.provider.refresh'){sourceEligible=true;credentials.push({id:'provider-credential',label:'Provider OAuth',instance_id:p.id,purpose:'customer-eligibility-oauth',revoked:false});return {ok:true,data:{active:1,source_records:1,valid_until:new Date(Date.now()+900000).toISOString()}};}
     if(op==='source.companies')return {ok:true,data:{companies:[sourceCompany(),{external_id:'43',name:'Empresa inativa',tax_id:'',identity_state:'unique_valid_format',eligible:false,eligibility:'unknown',valid_until:null},{external_id:'44',name:'Empresa vencida',tax_id:'',identity_state:'unique_valid_format',eligible:true,eligibility:'active',valid_until:'2000-01-01T00:00:00Z'}]}};
-    if(op==='source.context')return {ok:true,data:{company:sourceCompany(),locations:[{database:'ledger',schema:'accounting',relation:'entries00042',module:'accounting',entity:'entries',scope:'reviewed_suffix',period_columns:['entry_date']}],total_locations:1,offset:0,next_offset:null,schema_fingerprint:'synthetic',captured_at:new Date().toISOString(),collection_allowed:sourceEligible,reason:sourceEligible?'ELIGIBLE':'PENDING_PROVIDER'}};
+    if(op==='source.context')return {ok:true,data:{company:sourceCompany(),locations:[{database:'ledger',schema:'accounting',relation:'entries00042',module:'accounting',entity:'entries',scope:'reviewed_suffix',period_columns:['entry_date'],dimensions:{category:{label:'Categoria revisada',labels:{X:'Tipo documentado'},notes:'Regra da instalacao'}}}],total_locations:1,offset:0,next_offset:null,schema_fingerprint:'synthetic',captured_at:new Date().toISOString(),collection_allowed:sourceEligible,reason:sourceEligible?'ELIGIBLE':'PENDING_PROVIDER'}};
     if(op==='app.snapshot')return {ok:true,data:bootstrap()};
     if(op==='setup.save'){Object.assign(prefs,{workspace_name:p.workspace_name,default_year:p.default_year,onboarding_complete:true,demo_loaded:p.mode==='demo',revision:prefs.revision+1});}
     if(op==='demo.load')prefs.demo_loaded=true;
@@ -121,6 +122,8 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await page.getByLabel('Exibir empresas').selectOption('all');
   await page.getByLabel('Empresa do Alterdata').selectOption('42');
   await expect(page.getByText('accounting.entries00042')).toBeVisible();
+  await page.getByText('Categoria revisada', { exact: true }).click();
+  await expect(page.getByText('X: Tipo documentado', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeDisabled();
   await page.getByRole('button', { name: 'Atualizar atividade', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: '1 empresas confirmadas ativas' })).toBeVisible();
@@ -134,6 +137,12 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await page.getByLabel('Empresa do Alterdata').selectOption('42');
   await expect(page.getByText(/Atividade confirmada pelo provedor/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Consultar contagens e periodos' }).click();
+  const summary = page.getByRole('region', { name: 'Resumo das fontes consultadas' });
+  await expect(summary.getByText('Revisar lacunas', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Código Z sem classificação confirmada: 1', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Referências sem cadastro: 1. Sem identificador: 0.', { exact: true })).toBeVisible();
+  await expect(summary.locator('pre')).toBeHidden();
   await expectAccessible(page);
   await page.clock.fastForward(901000);
   await expect(page.getByLabel('Empresa do Alterdata')).toBeDisabled();
