@@ -144,3 +144,8 @@ Distribuído sob a licença [Apache 2.0](LICENSE). Consulte também [docs/LICENC
 - [SDK e conectores](docs/SDK.md)
 - [Estado e limites das integrações](docs/INTEGRACOES.md)
 - [Segurança](docs/SEGURANCA.md)
+
+
+### Nibo Contador (MCP)
+
+The Studio catalog now connects to Nibo Contador using its official MCP URL and browser OAuth authorization. No manual company identifier or API token is required. See [connection instructions and limits](docs/NIBO_MCP.md). User account consent is required to validate the authenticated connection.

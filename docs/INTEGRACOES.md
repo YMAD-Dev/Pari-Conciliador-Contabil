@@ -1,3 +1,5 @@
+> Update: Nibo Contador in the Studio catalog now uses the official MCP endpoint and OAuth PKCE. See [NIBO_MCP.md](NIBO_MCP.md). The financial REST adapter described below is legacy and is not the Contador integration.
+
 # Sprint 02 integrations
 
 This page distinguishes local implementation from provider and deployment homologation. Synthetic tests prove local adapter behavior only.

@@ -81,6 +81,16 @@ class LocalApplicationTests(unittest.TestCase):
                 "username": "pari_reader", "sslmode": "disable", "sslrootcert": None,
             })
 
+    def test_nibo_mcp_uses_official_oauth_without_manual_company_identifier(self):
+        state = self.app.bootstrap()
+        self.assertIn("nibo.contador.mcp", {item["id"] for item in state["catalog"]})
+        self.assertNotIn("nibo.finance", {item["id"] for item in state["catalog"]})
+        state = self.app.dispatch("connector.install", {"connector_id": "nibo.contador.mcp", "label": "Escritorio teste", "sample_size": 1})
+        instance = state["instances"][0]
+        self.assertEqual(instance["configuration"], {})
+        self.assertEqual(instance["manifest"]["authentication"], ["oauth2:pkce"])
+        self.assertNotIn("company_id", str(instance["manifest"]["configuration_schema"]))
+
     def test_nibo_test_uses_scoped_credential_reference_and_host_transport(self):
         self.setup_workspace("empty")
         transport = FakeNiboTransport()

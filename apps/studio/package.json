@@ -13,7 +13,7 @@
     "start": "electron .",
     "test:desktop": "playwright test",
     "test:e2e": "node tests/e2e.cjs",
-    "test:host": "node --test tests/nibo-transport.test.cjs",
+    "test:host": "node --test tests/nibo-transport.test.cjs tests/nibo-mcp.test.cjs",
     "package:desktop": "npm run build && node tools/package-desktop.mjs"
   },
   "devDependencies": {
@@ -30,5 +30,8 @@
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
     "vite": "8.4.4"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3"
   }
 }

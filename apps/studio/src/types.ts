@@ -30,4 +30,4 @@ export async function request<T>(operation: string, payload: Record<string, unkn
 
 export const money = (minor: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(minor / 100);
 export const dateLabel = (value: string) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value));
-export const capabilityLabel = (capability: string) => ({ 'companies.read': 'Empresas sintéticas', 'accounting.read': 'Registros contábeis sintéticos', 'documents.browse': 'Documentos virtuais', 'financial.titles.read': 'Agendamentos financeiros' }[capability] || capability);
+export const capabilityLabel = (capability: string) => ({ 'nibo.mcp.tools': 'Ferramentas MCP', 'nibo.clients.read': 'Clientes do escritorio', 'companies.read': 'Empresas sintéticas', 'accounting.read': 'Registros contábeis sintéticos', 'documents.browse': 'Documentos virtuais', 'financial.titles.read': 'Agendamentos financeiros' }[capability] || capability);

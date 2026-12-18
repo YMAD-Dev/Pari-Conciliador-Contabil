@@ -14,11 +14,15 @@ const windowMocks = `(() => {
     {id:'demo.documents',name:'Documentos demonstrativos',version:'1.0.0',category:'document-repository',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['documents.browse'],required_permissions:['synthetic.read']},
     {id:'alterdata.postgres',name:'Alterdata PostgreSQL',version:'0.1.0',category:'accounting',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['catalog.discover','company.coverage.discover'],required_permissions:['accounting.catalog.read']}
   ];
+  catalog.push({id:'nibo.contador.mcp',name:'Nibo Contador (MCP)',version:'0.1.0',category:'document-repository',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['nibo.mcp.tools','nibo.clients.read'],required_permissions:['nibo.mcp.read']});
+  let niboStatus={status:'disconnected',message:'Conecte sua conta.',tools:[]};
   let app;
   const bootstrap=()=>({preferences:{...prefs},catalog,instances:instance.map(x=>({...x})),credentials:credentials.map(x=>({...x})),audit_count:0,
     dashboard:prefs.demo_loaded?demo:{synthetic:false,companies:[],transactions:[],reconciliations:[],opening_minor:null,closing_minor:null},
     native:{version:'0.1.0',vault_available:true,platform:'win32',storage:'Neste computador',packaged:false}});
   window.pari={invoke:async(op,p={})=>{ try {
+    if(op==='nibo.mcp.connect'){niboStatus={status:'waiting',message:'Autorize o Pari no navegador.',tools:[]};return {ok:true,data:niboStatus};}
+    if(op==='nibo.mcp.status')return {ok:true,data:niboStatus};
     if(op==='app.snapshot')return {ok:true,data:bootstrap()};
     if(op==='setup.save'){Object.assign(prefs,{workspace_name:p.workspace_name,default_year:p.default_year,onboarding_complete:true,demo_loaded:p.mode==='demo',revision:prefs.revision+1});}
     if(op==='demo.load')prefs.demo_loaded=true;
@@ -125,5 +129,23 @@ test('preserva navegação, configurações e interface responsiva no celular', 
   await page.screenshot({ path: 'test-results/connectors-mobile.png', fullPage: true });
   await page.getByRole('button', { name: 'Abrir navegação' }).click();
   await page.getByRole('button', { name: 'Cofre de credenciais' }).click();
+  await expectAccessible(page);
+});
+
+
+test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Concluir configura\u00e7\u00e3o' }).click();
+  await page.getByRole('button', { name: 'Conectar fonte' }).click();
+  await page.getByRole('tab', { name: /Cat\u00e1logo/ }).click();
+  await page.getByRole('article').filter({ hasText: 'Nibo Contador (MCP)' }).getByRole('button', { name: 'Adicionar', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Endere\u00e7o MCP oficial')).toHaveValue('https://mcp-contador.nibo.com.br/mcp');
+  await expect(dialog.getByLabel(/Identificador da empresa/)).toHaveCount(0);
+  await expect(dialog.locator('input[type=password]')).toHaveCount(0);
+  await expectAccessible(page);
+  await dialog.getByRole('button', { name: 'Conectar minha conta Nibo' }).click();
+  await expect(page.getByText('Aguardando autoriza\u00e7\u00e3o', { exact: true })).toBeVisible();
   await expectAccessible(page);
 });

@@ -23,7 +23,7 @@ execFileSync(python, ['-m', 'PyInstaller', '--clean', '--noconfirm', '--onefile'
 const [application] = await packager({
   dir: studio, out: release, name: 'Pari', platform: 'win32', arch: 'x64', asar: true,
   overwrite: false, prune: true, appVersion: '0.1.0',
-  ignore: [/node_modules/, /test-results/, /playwright-report/, /tools/, /tests/, /vite\.config\.ts$/, /playwright\.config\.ts$/],
+  ignore: [ /test-results/, /playwright-report/, /tools/, /tests/, /vite\.config\.ts$/, /playwright\.config\.ts$/],
 });
 const engineDirectory = path.join(application, 'resources', 'engine');
 await mkdir(engineDirectory, { recursive: false });

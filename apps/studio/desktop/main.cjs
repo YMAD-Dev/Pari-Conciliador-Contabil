@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, session, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, session, Menu, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { NativeVault } = require('./vault.cjs');
+const { NiboMcp } = require('./nibo-mcp.cjs');
 const { NiboHostTransport } = require('./nibo-transport.cjs');
 const { EngineBridge } = require('./bridge.cjs');
 
@@ -21,6 +22,7 @@ const backendOperations = new Set(['setup.save', 'settings.save', 'demo.load', '
 let engine;
 let vault;
 let mainWindow;
+let niboMcp;
 let queue = Promise.resolve();
 
 function keysMatch(value, expected) {
@@ -42,6 +44,16 @@ async function handle(operation, payload) {
     return { ...(await engine.request('bootstrap')), native: { version: app.getVersion(), vault_available: await vault.available(),
       platform: process.platform, storage: 'Dados salvos neste computador', packaged: app.isPackaged }, credentials: await vault.list() };
   }
+  if (['nibo.mcp.connect', 'nibo.mcp.status', 'nibo.mcp.clients', 'nibo.mcp.disconnect'].includes(operation)) {
+    if (!keysMatch(payload, ['id']) || typeof payload.id !== 'string') throw new Error('Selecione uma conexao Nibo valida.');
+    const state = await engine.request('bootstrap');
+    const instance = state.instances.find(item => item.id === payload.id && item.connector_id === 'nibo.contador.mcp' && item.enabled);
+    if (!instance) throw new Error('Habilite uma conexao Nibo Contador.');
+    if (operation === 'nibo.mcp.connect') return niboMcp.start(instance.id);
+    if (operation === 'nibo.mcp.clients') return niboMcp.clients(instance.id);
+    if (operation === 'nibo.mcp.disconnect') return niboMcp.disconnect(instance.id);
+    return niboMcp.status(instance.id);
+  }
   if (operation === 'alterdata.discover') {
     if (!keysMatch(payload, ['id', 'credential_id']) || typeof payload.id !== 'string' || typeof payload.credential_id !== 'string') {
       throw new Error('Solicitação de descoberta inválida.');
@@ -58,6 +70,7 @@ async function handle(operation, payload) {
       const state = await engine.request('bootstrap');
       if (!state.instances.some(item => item.id === payload.id)) throw new Error('A instância não está disponível.');
       // Revogar antes de remover impede credencial órfã ativa em caso de interrupção.
+      if (state.instances.find(item => item.id === payload.id)?.connector_id === 'nibo.contador.mcp') await niboMcp.disconnect(payload.id);
       await vault.revokeInstance(payload.id);
     }
     return engine.request(operation, payload);
@@ -70,6 +83,8 @@ async function handle(operation, payload) {
   }
   if (operation === 'vault.revoke') {
     if (!keysMatch(payload, ['id']) || typeof payload.id !== 'string') throw new Error('Referência inválida.');
+    const entry = (await vault.list()).find(item => item.id === payload.id && !item.revoked);
+    if (entry?.label === 'Nibo Contador OAuth') { await niboMcp.disconnect(entry.instance_id); return { revoked: true }; }
     return vault.revoke(payload.id);
   }
   if (operation === 'manifest.inspect-file' || operation === 'profile.import-file') {
@@ -97,6 +112,7 @@ app.whenReady().then(async () => {
   await fs.mkdir(dataDirectory, { recursive: true });
   Menu.setApplicationMenu(null);
   vault = new NativeVault(path.join(dataDirectory, 'Vault'), safeStorage);
+  niboMcp = new NiboMcp({ vault, openExternal: url => shell.openExternal(url) });
   const niboTransport = new NiboHostTransport({ vault });
   engine = new EngineBridge({
     app, dataDirectory: path.join(dataDirectory, 'Database'), pythonPath: developmentArgument('engine-python'),

@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const allowed = new Set([
   'app.snapshot', 'setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
   'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test',
-  'alterdata.discover',
+  'alterdata.discover', 'nibo.mcp.connect', 'nibo.mcp.status', 'nibo.mcp.clients', 'nibo.mcp.disconnect',
   'vault.store', 'vault.revoke', 'profile.export-file', 'profile.import-file', 'manifest.inspect-file',
 ]);
 

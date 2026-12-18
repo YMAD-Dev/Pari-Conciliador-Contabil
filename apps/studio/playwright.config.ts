@@ -4,6 +4,7 @@ const testPort = Number(process.env.PARI_TEST_PORT || 5180);
 
 export default defineConfig({
   testDir: './tests',
+  testMatch: '**/*.spec.ts',
   fullyParallel: false,
   reporter: 'list',
   retries: 0,

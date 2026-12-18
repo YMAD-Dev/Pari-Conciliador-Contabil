@@ -72,7 +72,20 @@ def nibo_manifest() -> dict:
     }
 
 
+def nibo_mcp_manifest() -> dict:
+    descriptor = nibo_manifest()
+    descriptor.update(id="nibo.contador.mcp", name="Nibo Contador (MCP)", category="document-repository",
+                      entry_point="pari_core.local_app:NiboMcpHost",
+                      capabilities=["nibo.mcp.tools", "nibo.clients.read"],
+                      configuration_schema={"type": "object", "additionalProperties": False, "properties": {}},
+                      authentication=["oauth2:pkce"], required_permissions=["nibo.mcp.read"])
+    descriptor["integrity"]["digest"] = hashlib.sha256(b"pari:nibo.contador.mcp:v1").hexdigest()
+    return descriptor
+
+
 def builtin_manifest(kind: str) -> dict:
+    if kind == "nibo.contador.mcp":
+        return nibo_mcp_manifest()
     if kind == "nibo.finance":
         return nibo_manifest()
     if kind == "alterdata.postgres":
@@ -183,7 +196,7 @@ class LocalApplication:
 
     def bootstrap(self) -> dict:
         preferences = self.preferences()
-        return {"preferences": preferences, "catalog": [synthetic_manifest(k) for k in ("demo.accounting", "demo.documents")] + [nibo_manifest(), alterdata_manifest()],
+        return {"preferences": preferences, "catalog": [synthetic_manifest(k) for k in ("demo.accounting", "demo.documents")] + [nibo_mcp_manifest(), alterdata_manifest()],
                 "instances": self.instances(), "dashboard": self.dashboard(preferences["demo_loaded"], preferences["default_year"]),
                 "storage": {"mode": "local", "schema_version": 1},
                 "audit_count": self.db.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]}
