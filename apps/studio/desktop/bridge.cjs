@@ -69,7 +69,7 @@ class EngineBridge {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error('O motor local demorou a responder. Confira a operação antes de tentar novamente.'));
-      }, operation === 'alterdata.discover' ? 120000 : 15000);
+      }, ['alterdata.discover', 'source.directory', 'source.summary'].includes(operation) ? 120000 : 15000);
       this.pending.set(id, { resolve, reject, timer });
       this.process.stdin.write(`${JSON.stringify({ id, operation, payload })}\n`, error => {
         if (error) this.fail();

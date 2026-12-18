@@ -16,6 +16,7 @@ from .validation import validate_bank_balance
 from .discovery import AlterdataDiscoveryService, DiscoveryContextStore
 from pari_sdk.discovery.postgres import DiscoveryError
 from .postgres import PostgresConnectionConfig, PostgresConnectionError
+from .source_context import SourceContextService, SourceContextError
 
 
 class AppError(ValueError):
@@ -145,6 +146,7 @@ class LocalApplication:
           PRAGMA user_version=1;
         """)
         self.discovery_store = DiscoveryContextStore(self.db)
+        self.source_context = SourceContextService(self.db)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
@@ -380,12 +382,48 @@ class LocalApplication:
         runs = discovery["runs"]
         failed = discovery["failed_databases"]
         relation_count = sum(run["relation_count"] for run in runs)
-        result = {"status": "PARTIAL" if failed else "PASS", "failed_databases": failed, "runs": list(runs), "database_count": len(runs),
+        directory = None
+        has_profile = self.db.execute("SELECT 1 FROM source_mapping_profiles WHERE instance_id=?", (item["id"],)).fetchone()
+        if has_profile:
+            try:
+                directory = self.source_context.sync_directory(item["id"], config, password)
+            except (ValueError, RuntimeError):
+                directory = {"status": "FAILED", "message": "Catalogo salvo; revise o perfil para atualizar empresas."}
+        result = {"status": "PARTIAL" if failed else "PASS", "directory": directory, "failed_databases": failed, "runs": list(runs), "database_count": len(runs),
                   "relation_count": relation_count,
                   "company_mapping": "PENDING_ELIGIBILITY_PROVIDER", "content_read": False}
         self.db.execute("UPDATE connector_instances SET state='healthy', last_tested=?, last_result=? WHERE id=?", (now(), f"{len(runs)} banco(s) mapeados; {len(failed)} sem acesso. {relation_count} estruturas localizadas. Nenhum lancamento foi lido.", item["id"]))
         self.audit("alterdata.catalog.discovered", item["id"], "pass")
         return result
+
+    def source_operation(self, operation: str, payload: dict) -> dict:
+        required = {"id", "company_code", "password"} if operation == "source.summary" else {"id", "profile"} if operation == "source.profile.import" else {"id", "password"} if operation == "source.directory" else {"id", "company_code"} if operation == "source.context" else {"id"}
+        exact_keys(payload, required, {"offset"} if operation == "source.context" else set())
+        item = self.instance(payload["id"])
+        if item["connector_id"] != "alterdata.postgres" or not item["enabled"]:
+            raise AppError("Selecione uma conexao Alterdata habilitada.")
+        try:
+            if operation == "source.profile.import":
+                self.source_context.import_profile(item["id"], payload["profile"])
+                self.audit("source.profile.imported", item["id"])
+                return {"status": "PASS"}
+            if operation == "source.directory":
+                result = self.source_context.sync_directory(item["id"], PostgresConnectionConfig(**item["configuration"]), payload["password"])
+                self.audit("source.directory.synced", item["id"])
+                return result
+            if operation == "source.summary":
+                result = self.source_context.summarize_company(item["id"], payload["company_code"], PostgresConnectionConfig(**item["configuration"]), payload["password"])
+                self.audit("source.company.summary", item["id"])
+                return result
+            if operation == "source.context":
+                return self.source_context.company_context(item["id"], payload["company_code"], offset=payload.get("offset", 0))
+            return {"companies": self.source_context.companies(item["id"])}
+        except SourceContextError as error:
+            raise AppError(str(error)) from None
+        except PostgresConnectionError as error:
+            raise AppError(str(error)) from None
+        except (ValueError, RuntimeError, TypeError):
+            raise AppError("Nao foi possivel obter o contexto desta fonte. Confira o perfil revisado e as permissoes.") from None
 
     def inspect_manifest(self, payload: dict) -> dict:
         exact_keys(payload, {"manifest"})
@@ -467,6 +505,8 @@ class LocalApplication:
             return self.test_connector(payload)
         if operation == "alterdata.discover":
             return self.discover_alterdata(payload)
+        if operation in {"source.profile.import", "source.directory", "source.companies", "source.context", "source.summary"}:
+            return self.source_operation(operation, payload)
         if operation == "manifest.inspect":
             return self.inspect_manifest(payload)
         if operation == "profile.export":

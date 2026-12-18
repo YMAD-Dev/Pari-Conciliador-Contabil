@@ -18,7 +18,7 @@ app.setAppUserModelId('org.pari.studio');
 if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'WidgetLayering');
 
 const backendOperations = new Set(['setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
-  'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test']);
+  'source.companies', 'source.context', 'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test']);
 let engine;
 let vault;
 let mainWindow;
@@ -54,8 +54,14 @@ async function handle(operation, payload) {
     if (operation === 'nibo.mcp.disconnect') return niboMcp.disconnect(instance.id);
     return niboMcp.status(instance.id);
   }
-  if (operation === 'alterdata.discover') {
-    if (!keysMatch(payload, ['id', 'credential_id']) || typeof payload.id !== 'string' || typeof payload.credential_id !== 'string') {
+  if (operation === 'source.profile.import-file') {
+    if (!keysMatch(payload, ['id'])) throw new Error('Selecione uma conexao valida.');
+    const selected = await readSelectedJson();
+    if (!selected) return { canceled: true };
+    return engine.request('source.profile.import', { id: payload.id, profile: selected });
+  }
+  if (operation === 'alterdata.discover' || operation === 'source.directory' || operation === 'source.summary') {
+    if (!keysMatch(payload, operation === 'source.summary' ? ['id', 'credential_id', 'company_code'] : ['id', 'credential_id']) || typeof payload.id !== 'string' || typeof payload.credential_id !== 'string') {
       throw new Error('Solicitação de descoberta inválida.');
     }
     const state = await engine.request('bootstrap');
@@ -63,7 +69,7 @@ async function handle(operation, payload) {
     if (!instance) throw new Error('Habilite uma instância Alterdata configurada antes da descoberta.');
     const credential = (await vault.list()).find(item => item.id === payload.credential_id && item.instance_id === instance.id && !item.revoked);
     if (!credential) throw new Error('Selecione uma credencial ativa vinculada a esta instância.');
-    return vault.withCredential(credential.id, instance.id, password => engine.request('alterdata.discover', { id: instance.id, password }));
+    return vault.withCredential(credential.id, instance.id, password => engine.request(operation, { id: instance.id, password, ...(operation === 'source.summary' ? { company_code: payload.company_code } : {}) }));
   }
   if (backendOperations.has(operation)) {
     if (operation === 'connector.remove' && keysMatch(payload, ['id'])) {

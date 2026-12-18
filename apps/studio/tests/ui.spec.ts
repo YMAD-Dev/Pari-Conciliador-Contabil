@@ -23,6 +23,8 @@ const windowMocks = `(() => {
   window.pari={invoke:async(op,p={})=>{ try {
     if(op==='nibo.mcp.connect'){niboStatus={status:'waiting',message:'Autorize o Pari no navegador.',tools:[]};return {ok:true,data:niboStatus};}
     if(op==='nibo.mcp.status')return {ok:true,data:niboStatus};
+    if(op==='source.companies')return {ok:true,data:{companies:[{external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:false,eligibility:'PENDING_PROVIDER'}]}};
+    if(op==='source.context')return {ok:true,data:{company:{external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:false,eligibility:'PENDING_PROVIDER'},locations:[{database:'ledger',schema:'accounting',relation:'entries00042',module:'accounting',entity:'entries',scope:'reviewed_suffix',period_columns:['entry_date']}],total_locations:1,offset:0,next_offset:null,schema_fingerprint:'synthetic',captured_at:new Date().toISOString(),collection_allowed:false,reason:'PENDING_PROVIDER'}};
     if(op==='app.snapshot')return {ok:true,data:bootstrap()};
     if(op==='setup.save'){Object.assign(prefs,{workspace_name:p.workspace_name,default_year:p.default_year,onboarding_complete:true,demo_loaded:p.mode==='demo',revision:prefs.revision+1});}
     if(op==='demo.load')prefs.demo_loaded=true;
@@ -108,6 +110,10 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('Credencial no Cofre')).toHaveValue('credential-1');
   await expect(page.getByLabel('Credencial no Cofre').locator('option:checked')).toHaveText('Senha PostgreSQL');
+  await page.getByRole('button', { name: 'Empresas e fontes' }).click();
+  await page.getByLabel('Empresa do Alterdata').selectOption('42');
+  await expect(page.getByText('accounting.entries00042')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeDisabled();
   await expectAccessible(page);
 });
 
