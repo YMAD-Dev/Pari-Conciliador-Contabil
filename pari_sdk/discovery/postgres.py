@@ -225,7 +225,7 @@ def _fingerprint(relations: Sequence[CatalogRelation]) -> str:
 class PostgresCatalogScanner:
     """Enumerate every readable relation and its structural metadata."""
 
-    def __init__(self, *, max_relations: int = 10000, max_columns: int = 500000) -> None:
+    def __init__(self, *, max_relations: int = 50000, max_columns: int = 1000000) -> None:
         if type(max_relations) is not int or not 1 <= max_relations <= 100000:
             raise ValueError("max_relations out of range")
         if type(max_columns) is not int or not 1 <= max_columns <= 1000000:

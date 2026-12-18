@@ -39,3 +39,15 @@ Local synthetic tests and a successful build do not satisfy the real-source gate
 Alterdata setup asks for a server/IP, PostgreSQL user and password. The password is stored in the OS Vault during setup. Advanced options expose the port (5432 by default), an optional database and TLS settings. With no database specified, discovery connects to postgres (or template1 as fallback) to enumerate connectable databases and saves a separate inventory for each. A failed database is reported separately; a partial discovery is not complete coverage. Database names participate in inventory fingerprints.
 
 TLS defaults to require (encrypted, without certificate identity verification). Administrators can select verify-ca or verify-full. An explicit prefer compatibility option may use an unencrypted connection if the server has no TLS; use it only on a trusted network. No TLS downgrade is automatic. A PostgreSQL role must still permit login and SELECT. An application login is not guaranteed to be a PostgreSQL login.
+
+
+## Connection and discovery stages
+
+1. Read credentials from the OS Vault through the trusted desktop host. Never put secrets in command arguments, logs or profiles.
+2. Connect with the selected TLS mode and fixed read-only session settings, connection/statement/lock timeouts. Preserve username/password case.
+3. Confirm transaction_read_only=on before discovery.
+4. Connect to the explicitly configured database, or enumerate databases through postgres (template1 fallback) using CONNECT privileges.
+5. Catalog only relations for which both schema USAGE and relation SELECT are available. Preserve unknown relations.
+6. Save a separate private snapshot per database, its fingerprint and the discovery summary. Report failures as partial coverage.
+
+Catalog limits currently allow 50,000 relations and 1,000,000 columns per database. An authenticated connection that exceeds these bounds must report a discovery limit, not an invalid-login or network error. Discovery counts do not prove semantic mapping of modules, company eligibility or correctness of accounting records.

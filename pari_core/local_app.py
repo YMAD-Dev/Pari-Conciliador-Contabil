@@ -14,6 +14,7 @@ from pari_sdk.manifest import ConnectorManifest, ConnectorRegistry
 from pari_sdk.validation import validate_sync_page
 from .validation import validate_bank_balance
 from .discovery import AlterdataDiscoveryService, DiscoveryContextStore
+from pari_sdk.discovery.postgres import DiscoveryError
 from .postgres import PostgresConnectionConfig, PostgresConnectionError
 
 
@@ -351,6 +352,10 @@ class LocalApplication:
             config = PostgresConnectionConfig(**item["configuration"])
             service = AlterdataDiscoveryService(self.discovery_store)
             discovery = service.discover_postgres(item["id"], config, password, companies=())
+        except DiscoveryError:
+            self.db.execute("UPDATE connector_instances SET state='error', last_tested=?, last_result=? WHERE id=?", (now(), "CATALOG_LIMIT_EXCEEDED", item["id"]))
+            self.audit("alterdata.catalog.discovered", item["id"], "fail")
+            raise AppError("Conexao autenticada, mas o catalogo excedeu os limites da descoberta. Atualize o Pari ou selecione um banco em Detalhes tecnicos.") from None
         except PostgresConnectionError as error:
             self.db.execute("UPDATE connector_instances SET state='error', last_tested=?, last_result=? WHERE id=?", (now(), error.code, item["id"]))
             self.audit("alterdata.catalog.discovered", item["id"], "fail")
