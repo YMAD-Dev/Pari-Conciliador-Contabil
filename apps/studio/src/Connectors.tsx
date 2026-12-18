@@ -22,7 +22,7 @@ export default function Connectors({ snapshot, run, busy, error }: PageProps) {
       {tab === 'installed' && (snapshot.instances.length ? <div className="connector-list">{snapshot.instances.map(instance => {
         if (instance.connector_id === 'nibo.finance') return <article className="panel connector-instance" key={instance.id}><h2>{instance.label} (API Financeira legada)</h2><p>Para conectar o escritorio por MCP, adicione Nibo Contador no catalogo. Esta configuracao anterior foi preservada.</p><Button variant="quiet" disabled={busy} onClick={() => setRemoving(instance)}>Remover conexao anterior</Button></article>;
         if (instance.connector_id === 'nibo.contador.mcp') return <NiboMcpCard key={instance.id} instance={instance} run={run} busy={busy} onRemove={() => setRemoving(instance)} />;
-        const credentials = snapshot.credentials.filter(item => item.instance_id === instance.id && !item.revoked);
+        const credentials = snapshot.credentials.filter(item => item.instance_id === instance.id && !item.revoked && item.purpose !== 'customer-eligibility-oauth');
         const nibo = instance.connector_id === 'nibo.finance';
         const alterdata = instance.connector_id === 'alterdata.postgres';
         const credentialId = credentialSelection[instance.id] || credentials[0]?.id || '';

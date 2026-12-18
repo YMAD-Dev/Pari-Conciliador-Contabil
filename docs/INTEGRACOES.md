@@ -8,15 +8,15 @@ This page distinguishes local implementation from provider and deployment homolo
 
 The Studio now accepts a PostgreSQL host, database, user, verified TLS mode and optional CA certificate path. The password is entered separately in the operating-system Vault. Discovery uses a read-only transaction, enumerates readable schemas, tables, views, materialized views, columns, primary/foreign keys, indexes and comments, and stores a versioned inventory in the local Pari database. It never selects source rows.
 
-The scanner retains unknown relations and uses generic module-name heuristics only as candidates. Company coverage mapping exists in the SDK and accepts only active companies with verified tax identities, but Studio does not yet obtain those companies from an authorized eligibility provider. Therefore the UI deliberately reports company mapping as pending. It does not yet map account balances, entries, invoices, payroll, vacations, 13th salary, suppliers or taxes to canonical records.
+The scanner retains unknown relations and uses generic module-name heuristics only as candidates. Studio supports a reviewed private company directory, exact fiscal identity matching and explicit customer-activity refresh from an authorized private OAuth provider. Reviewed suffix, company-column and single-hop linked rules enable aggregate coverage queries for eligible companies. This does not normalize account balances, entries, invoices, payroll, vacations, 13th salary, suppliers or taxes into canonical business records.
 
-The public Alterdata ePlugin documentation describes outbound accounting entry import, not the read-only PostgreSQL schema or its semantics. This connector must not be represented as a complete Alterdata integration until an authorized installation has validated schema access and the mappings. No private customer schema or production data was used in development.
+The public Alterdata ePlugin documentation describes outbound accounting entry import, not the read-only PostgreSQL schema or its semantics. This connector must not be represented as a complete Alterdata integration until an authorized installation has validated schema access and the mappings. Deployment schemas, source inventories and live validation data remain private and are not part of the public repository.
 
 ## Company directory and eligibility
 
-The public SDK defines `CompanyDirectoryProvider`, `CustomerEligibilityProvider` and validation of eligibility responses by fiscal identity. The core does not assume a vendor, infer status, or treat responses without origin as valid. A deployment must provide and authorize its own provider. The current Studio does not include an adapter for a deployment-specific eligibility source.
+The public SDK defines `CompanyDirectoryProvider`, `CustomerEligibilityProvider` and validation of eligibility responses by fiscal identity. The core does not assume a vendor, infer status, or treat responses without origin as valid. A deployment must configure and authorize its own provider. Studio includes a generic client-credentials/paginated-customer contract with private native-file configuration, encrypted Vault credentials and explicit refresh. See [provider setup and limits](ELIGIBILITY_PROVIDER.md).
 
-Missing, ambiguous, unknown or stale eligibility must never mark a company as active. No per-company Alterdata mapping is run until an authorized provider has returned validated active companies.
+Missing, ambiguous, unknown or stale eligibility must never mark a company as active. Metadata candidates may be inspected while activity is unconfirmed; content queries remain blocked until the provider returns a valid current match and the source scope is reviewed.
 
 ## Nibo finance
 

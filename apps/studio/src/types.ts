@@ -8,7 +8,7 @@ export interface ConnectorInstance {
 }
 export interface Transaction { id: string; date: string; description: string; amount_minor: number; kind: string }
 export interface Reconciliation { id: string; company: string; initials: string; period: string; records: number; state: string; label: string }
-export interface Credential { id: string; label: string; instance_id: string; created_at: string; revoked: boolean }
+export interface Credential { id: string; label: string; instance_id: string; created_at: string; revoked: boolean; purpose?: string }
 export interface Snapshot {
   preferences: { workspace_name: string; default_year: number; onboarding_complete: boolean; demo_loaded: boolean; revision: number };
   catalog: Manifest[]; instances: ConnectorInstance[]; credentials: Credential[]; audit_count: number;

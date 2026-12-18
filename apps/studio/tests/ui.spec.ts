@@ -16,6 +16,8 @@ const windowMocks = `(() => {
   ];
   catalog.push({id:'nibo.contador.mcp',name:'Nibo Contador (MCP)',version:'0.1.0',category:'document-repository',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['nibo.mcp.tools','nibo.clients.read'],required_permissions:['nibo.mcp.read']});
   let niboStatus={status:'disconnected',message:'Conecte sua conta.',tools:[]};
+  let sourceEligible=false;
+  const sourceCompany=()=>({external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:sourceEligible,eligibility:sourceEligible?'active':'PENDING_PROVIDER'});
   let app;
   const bootstrap=()=>({preferences:{...prefs},catalog,instances:instance.map(x=>({...x})),credentials:credentials.map(x=>({...x})),audit_count:0,
     dashboard:prefs.demo_loaded?demo:{synthetic:false,companies:[],transactions:[],reconciliations:[],opening_minor:null,closing_minor:null},
@@ -23,8 +25,10 @@ const windowMocks = `(() => {
   window.pari={invoke:async(op,p={})=>{ try {
     if(op==='nibo.mcp.connect'){niboStatus={status:'waiting',message:'Autorize o Pari no navegador.',tools:[]};return {ok:true,data:niboStatus};}
     if(op==='nibo.mcp.status')return {ok:true,data:niboStatus};
-    if(op==='source.companies')return {ok:true,data:{companies:[{external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:false,eligibility:'PENDING_PROVIDER'}]}};
-    if(op==='source.context')return {ok:true,data:{company:{external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:false,eligibility:'PENDING_PROVIDER'},locations:[{database:'ledger',schema:'accounting',relation:'entries00042',module:'accounting',entity:'entries',scope:'reviewed_suffix',period_columns:['entry_date']}],total_locations:1,offset:0,next_offset:null,schema_fingerprint:'synthetic',captured_at:new Date().toISOString(),collection_allowed:false,reason:'PENDING_PROVIDER'}};
+    if(op==='source.provider.status')return {ok:true,data:{configured:true,credential_active:true,provider_label:'Provedor sintetico'}};
+    if(op==='source.provider.refresh'){sourceEligible=true;credentials.push({id:'provider-credential',label:'Provider OAuth',instance_id:p.id,purpose:'customer-eligibility-oauth',revoked:false});return {ok:true,data:{active:1,source_records:1,valid_until:new Date(Date.now()+900000).toISOString()}};}
+    if(op==='source.companies')return {ok:true,data:{companies:[sourceCompany()]}};
+    if(op==='source.context')return {ok:true,data:{company:sourceCompany(),locations:[{database:'ledger',schema:'accounting',relation:'entries00042',module:'accounting',entity:'entries',scope:'reviewed_suffix',period_columns:['entry_date']}],total_locations:1,offset:0,next_offset:null,schema_fingerprint:'synthetic',captured_at:new Date().toISOString(),collection_allowed:sourceEligible,reason:sourceEligible?'ELIGIBLE':'PENDING_PROVIDER'}};
     if(op==='app.snapshot')return {ok:true,data:bootstrap()};
     if(op==='setup.save'){Object.assign(prefs,{workspace_name:p.workspace_name,default_year:p.default_year,onboarding_complete:true,demo_loaded:p.mode==='demo',revision:prefs.revision+1});}
     if(op==='demo.load')prefs.demo_loaded=true;
@@ -114,20 +118,9 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await page.getByLabel('Empresa do Alterdata').selectOption('42');
   await expect(page.getByText('accounting.entries00042')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeDisabled();
-  await page.evaluate(() => {
-    const invoke = window.pari!.invoke;
-    window.pari!.invoke = async (operation, payload) => {
-      const result = await invoke(operation, payload);
-      if (operation === 'source.context' && result.ok) {
-        const data = result.data as { company: { eligible: boolean; eligibility: string }; collection_allowed: boolean };
-        data.company.eligible = true;
-        data.company.eligibility = 'active';
-        data.collection_allowed = true;
-      }
-      return result;
-    };
-  });
-  await page.getByLabel('Empresa do Alterdata').selectOption('');
+  await page.getByRole('button', { name: 'Atualizar atividade', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: '1 empresas confirmadas ativas' })).toBeVisible();
+  await expect(page.getByLabel('Credencial no Cofre').locator('option').filter({ hasText: 'Provider OAuth' })).toHaveCount(0);
   await page.getByLabel('Empresa do Alterdata').selectOption('42');
   await expect(page.getByText(/Atividade confirmada pelo provedor/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar contagens e periodos' })).toBeEnabled();

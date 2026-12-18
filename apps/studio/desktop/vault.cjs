@@ -36,10 +36,11 @@ class NativeVault {
 
   async list() {
     const data = await this.read();
-    return data.entries.map(({ id, label, instance_id, created_at, revoked }) => ({ id, label, instance_id, created_at, revoked }));
+    return data.entries.map(({ id, label, instance_id, created_at, revoked, purpose }) => ({ id, label, instance_id, created_at, revoked, purpose }));
   }
 
-  async store({ label, value, instance_id }) {
+  async store({ label, value, instance_id, purpose = 'generic' }) {
+    if (!['generic', 'customer-eligibility-oauth'].includes(purpose)) throw new Error('Finalidade da credencial invalida.');
     if (!(await this.available())) throw new Error('O cofre seguro do sistema não está disponível. Nenhum segredo foi salvo.');
     if (typeof value !== 'string' || !value || value.length > 16000) throw new Error('Preencha uma credencial de até 16 mil caracteres.');
     if (typeof label !== 'string' || !label.trim() || label.length > 80 || /[\x00-\x1f]/.test(label)) throw new Error('Preencha um nome válido para a credencial.');
@@ -47,7 +48,7 @@ class NativeVault {
     if (data.entries.length >= 200) throw new Error('O limite de referências do cofre foi atingido.');
     const id = randomUUID();
     const encrypted = await this.safeStorage.encryptStringAsync(JSON.stringify({ id, instance_id, value }));
-    data.entries.push({ id, label: label.trim(), instance_id, created_at: new Date().toISOString(), revoked: false, encrypted: encrypted.toString('base64') });
+    data.entries.push({ id, label: label.trim(), instance_id, created_at: new Date().toISOString(), revoked: false, purpose, encrypted: encrypted.toString('base64') });
     await this.write(data);
     return { id };
   }

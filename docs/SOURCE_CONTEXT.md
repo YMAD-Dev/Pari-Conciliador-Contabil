@@ -24,6 +24,14 @@ Consultar contagens e periodos is disabled until the company is currently eligib
 
 Aggregates return row counts and min/max values for date fields, not employee records, invoices or posting rows. Each query uses a savepoint and bounded statement timeout. A failed table makes the result partial. Counts and date intervals are not trial balances or completed reconciliations.
 
+## Reviewed linked sources
+
+Profiles may optionally contain `linked` rules for a single key lookup from an already reviewed company-scoped shared relation. Each rule defines `entity`, `source_relation`, `source_company_column`, `source_key`, `target_key`. The source company column must match the profile's existing shared rule, and both keys must exist in the captured catalog. Missing columns leave the target as an uncollectable candidate.
+
+Aggregate queries bind company values in a subquery and limit the target to keys assigned to that company. This supports shared catalogs such as a company's assigned chart of accounts without querying an entire global catalog. There is no arbitrary SQL, executable profile code or automatic join inference. These rules require deployment-specific review and live validation.
+
+For the desktop activity flow, see [Private customer activity provider](ELIGIBILITY_PROVIDER.md).
+
 ## Private installation boundary
 
 Profiles, fiscal identities, directory contents, source inventories, coverage snapshots and credentials stay out of the public repository. A profile imported by a deployment operator does not establish universal vendor schema semantics. The public core provides the mechanism and contract. A particular provider, source profile and business mappings need separate live validation.

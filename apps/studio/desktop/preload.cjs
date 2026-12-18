@@ -4,6 +4,7 @@ const allowed = new Set([
   'app.snapshot', 'setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
   'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test',
   'source.profile.import-file', 'source.directory', 'source.companies', 'source.context', 'source.summary',
+  'source.provider.status', 'source.provider.configure-file', 'source.provider.credentials-file', 'source.provider.refresh',
   'alterdata.discover', 'nibo.mcp.connect', 'nibo.mcp.status', 'nibo.mcp.clients', 'nibo.mcp.disconnect',
   'vault.store', 'vault.revoke', 'profile.export-file', 'profile.import-file', 'manifest.inspect-file',
 ]);

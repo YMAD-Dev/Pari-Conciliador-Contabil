@@ -32,6 +32,26 @@ class SourceContextTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
+    def test_trusted_snapshot_requires_current_provider_and_unique_exact_tax_identity(self):
+        now = datetime.now(timezone.utc)
+        payload = {'provider_id': 'test.provider', 'checked_at': now.isoformat(),
+                   'valid_until': (now + timedelta(minutes=15)).isoformat(), 'evidence_sha256': 'c' * 64,
+                   'records': [{'external_id': 'provider-1', 'tax_id': '04.252.011/0001-10', 'active': True}]}
+        self.assertEqual(self.service.apply_provider_snapshot('source', payload)['active'], 1)
+        self.assertTrue(self.service.companies('source')[0]['eligible'])
+        duplicate_tax = {**payload, 'records': payload['records'] + [{'external_id': 'provider-2', 'tax_id': '04252011000110', 'active': True}]}
+        self.assertEqual(self.service.apply_provider_snapshot('source', duplicate_tax)['active'], 0)
+        self.assertFalse(self.service.companies('source')[0]['eligible'])
+        with self.assertRaises(SourceContextError):
+            self.service.apply_provider_snapshot('source', {**payload, 'provider_id': 'other.provider'})
+        for bad in [
+            {**payload, 'valid_until': (now + timedelta(days=1)).isoformat()},
+            {**payload, 'records': payload['records'] * 2},
+            {**payload, 'records': [{'external_id': 'provider-1', 'tax_id': '04252011000110', 'active': 'true'}]},
+        ]:
+            with self.assertRaises(SourceContextError):
+                self.service.apply_provider_snapshot('source', bad)
+
     def test_company_suffix_is_exact_and_metadata_does_not_authorize_collection(self):
         context = self.service.company_context('source', '42')
         locations = {item['relation']: item for item in context['locations']}
@@ -118,6 +138,35 @@ class SourceContextTests(unittest.TestCase):
             parse_profile({**self.profile, 'sql': 'SELECT *'})
         with self.assertRaises(SourceContextError):
             parse_profile({**self.profile, 'reviewed_at': '2100-01-01T00:00:00+00:00'})
+
+    def test_linked_accounts_use_only_plan_assigned_to_bound_company(self):
+        link = {'entity': 'chart_accounts', 'source_relation': 'ledger.shared',
+                'source_company_column': 'company_id', 'source_key': 'plan_id', 'target_key': 'plan_id'}
+        with self.assertRaises(SourceContextError):
+            parse_profile({**self.profile, 'linked': {'ledger.accounts': {**link, 'source_company_column': 'unreviewed_id'}}})
+        company = tuple(self.db.execute('SELECT * FROM source_company_directory').fetchone())
+        self.service.import_profile('source', {**self.profile, 'linked': {'ledger.accounts': link}})
+        self.db.execute('INSERT INTO source_company_directory VALUES(?,?,?,?,?,?)', company)
+        inventory = json.loads(self.db.execute('SELECT inventory_json FROM discovery_runs').fetchone()[0])
+        next(r for r in inventory['relations'] if r['name'] == 'shared')['columns'].append({'name': 'plan_id', 'data_type': 'integer'})
+        inventory['relations'].append({'schema': 'ledger', 'name': 'accounts', 'columns': [{'name': 'plan_id', 'data_type': 'integer'}]})
+        self.db.execute('UPDATE discovery_runs SET inventory_json=?', (json.dumps(inventory),))
+        now = datetime.now(timezone.utc)
+        identity = FiscalIdentity(country='BR', scheme='CNPJ', value='04252011000110', verified=True)
+        self.service.apply_eligibility('source', 'test.provider', (CustomerEligibility(fiscal_identity=identity, status=EligibilityStatus.ACTIVE, provider_id='test.provider', checked_at=now, valid_until=now + timedelta(minutes=15)),), 'a' * 64)
+        calls = []
+        class Connection:
+            def transaction(self): return nullcontext()
+            def execute(self, query, params): calls.append((query, params)); self.query = query; return self
+            def fetchone(self): return (2,) if 'FROM "ledger"."accounts"' in self.query else (2, now.date(), now.date())
+        @contextmanager
+        def connect(*args): yield Connection()
+        with patch('pari_core.source_context.connect_read_only', side_effect=connect):
+            result = self.service.summarize_company('source', '42', PostgresConnectionConfig(host='db.test', database='ledger', username='reader'), 'synthetic-password')
+        self.assertEqual(result['status'], 'PASS')
+        query, params = next(c for c in calls if 'FROM "ledger"."accounts"' in c[0])
+        self.assertIn('"plan_id" IN (SELECT DISTINCT "plan_id" FROM "ledger"."shared" WHERE "company_id" IN (%s))', query)
+        self.assertEqual(params, (42,))
 
 
 if __name__ == '__main__':

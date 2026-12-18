@@ -6,6 +6,7 @@ const { NativeVault } = require('./vault.cjs');
 const { NiboMcp } = require('./nibo-mcp.cjs');
 const { NiboHostTransport } = require('./nibo-transport.cjs');
 const { EngineBridge } = require('./bridge.cjs');
+const { EligibilityHost } = require('./eligibility.cjs');
 
 app.setName('Pari');
 const developmentArgument = name => !app.isPackaged ? process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) : undefined;
@@ -23,6 +24,7 @@ let engine;
 let vault;
 let mainWindow;
 let niboMcp;
+let eligibilityHost;
 let queue = Promise.resolve();
 
 function keysMatch(value, expected) {
@@ -39,6 +41,22 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
+  if (['source.provider.status', 'source.provider.configure-file', 'source.provider.credentials-file', 'source.provider.refresh'].includes(operation)) {
+    if (!keysMatch(payload, ['id']) || typeof payload.id !== 'string') throw new Error('Selecione uma conexao valida.');
+    const state = await engine.request('bootstrap');
+    if (!state.instances.some(i => i.id === payload.id && i.connector_id === 'alterdata.postgres' && i.enabled)) throw new Error('Habilite uma conexao Alterdata.');
+    if (operation === 'source.provider.status') return eligibilityHost.status(payload.id);
+    if (operation === 'source.provider.refresh') return eligibilityHost.refresh(payload.id);
+    if (operation === 'source.provider.configure-file') {
+      const selected = await readSelectedJson();
+      return selected ? eligibilityHost.configure(payload.id, selected) : { canceled: true };
+    }
+    const result = await dialog.showOpenDialog(mainWindow, { title: 'Selecionar configuracao de credenciais da API', properties: ['openFile'], filters: [{ name: 'Configuracao de ambiente', extensions: ['env'] }, { name: 'Todos os arquivos', extensions: ['*'] }] });
+    if (result.canceled || result.filePaths.length !== 1) return { canceled: true };
+    const stat = await fs.lstat(result.filePaths[0]);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 65536) throw new Error('Selecione um arquivo de configuracao de ate 64 KiB.');
+    return eligibilityHost.importCredentials(payload.id, await fs.readFile(result.filePaths[0], 'utf8'));
+  }
   if (operation === 'app.snapshot') {
     if (!keysMatch(payload, [])) throw new Error('Solicitação inválida.');
     return { ...(await engine.request('bootstrap')), native: { version: app.getVersion(), vault_available: await vault.available(),
@@ -69,6 +87,8 @@ async function handle(operation, payload) {
     if (!instance) throw new Error('Habilite uma instância Alterdata configurada antes da descoberta.');
     const credential = (await vault.list()).find(item => item.id === payload.credential_id && item.instance_id === instance.id && !item.revoked);
     if (!credential) throw new Error('Selecione uma credencial ativa vinculada a esta instância.');
+    const provider = await eligibilityHost.read(instance.id);
+    if (credential.purpose === 'customer-eligibility-oauth' || provider?.credential_id === credential.id) throw new Error('Selecione a senha PostgreSQL desta conexao. A credencial do provedor de atividade tem outra finalidade.');
     return vault.withCredential(credential.id, instance.id, password => engine.request(operation, { id: instance.id, password, ...(operation === 'source.summary' ? { company_code: payload.company_code } : {}) }));
   }
   if (backendOperations.has(operation)) {
@@ -130,6 +150,7 @@ app.whenReady().then(async () => {
       return niboTransport.getSchedules(payload);
     },
   });
+  eligibilityHost = new EligibilityHost({ directory: path.join(dataDirectory, 'PrivateProviders'), vault, engine });
   const entry = path.join(__dirname, '../dist/index.html');
   const allowedUrl = pathToFileURL(entry).href;
   const isolatedSession = session.fromPartition('persist:pari-studio');

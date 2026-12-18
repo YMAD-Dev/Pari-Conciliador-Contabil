@@ -26,7 +26,7 @@ O projeto é composto por:
 - Validação inicial de partidas simples e compostas e de saldos bancários.
 - Contratos de conectores, controle de permissões e validação de respostas de elegibilidade.
 - Adaptador experimental Nibo com transporte seguro no processo host; ainda sem homologacao com conta real.
-- Descoberta PostgreSQL Alterdata somente leitura para inventariar o catalogo e salvar contexto local versionado; sem leitura de linhas ou homologacao de schema real.
+- Descoberta PostgreSQL somente leitura, diretório e contexto local versionado, com contagens e períodos opcionais por empresa elegível e regras privadas revisadas. Esses agregados não produzem balancete nem conciliação.
 - Criação e verificação de pacotes locais com inventário e hashes dos arquivos.
 - Interface desktop com configuração inicial, demonstração sintética, central de conectores e armazenamento SQLite local.
 - Cofre local de credenciais protegido pelo recurso de armazenamento seguro do sistema operacional.
@@ -154,3 +154,5 @@ The Studio catalog now connects to Nibo Contador using its official MCP URL and 
 ### Company source context
 
 Alterdata connections can display a private company directory and source map using a reviewed installation profile. Collection stays blocked until current eligibility is supplied by the configured provider. See [source context and limits](docs/SOURCE_CONTEXT.md).
+
+O Studio permite importar a configuração privada do provedor de atividade, vincular credenciais OAuth ao Cofre e renovar a confirmação pela tela **Empresas e fontes**. Consulte o [contrato e as instruções do provedor privado](docs/ELIGIBILITY_PROVIDER.md). Regras de vínculo revisadas permitem consultar catálogos compartilhados, como o plano atribuído à empresa, mantendo o filtro de origem.

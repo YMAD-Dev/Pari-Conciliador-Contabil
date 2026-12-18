@@ -397,12 +397,26 @@ class LocalApplication:
         return result
 
     def source_operation(self, operation: str, payload: dict) -> dict:
+        if operation == 'source.eligibility.apply':
+            exact_keys(payload, {'id', 'provider_id', 'records', 'checked_at', 'valid_until', 'evidence_sha256'})
+            item = self.instance(payload['id'])
+            if item['connector_id'] != 'alterdata.postgres' or not item['enabled']:
+                raise AppError('Selecione uma conexao Alterdata habilitada.')
+            result = self.source_context.apply_provider_snapshot(item['id'], payload)
+            self.audit('source.eligibility.synced', item['id'])
+            return result
         required = {"id", "company_code", "password"} if operation == "source.summary" else {"id", "profile"} if operation == "source.profile.import" else {"id", "password"} if operation == "source.directory" else {"id", "company_code"} if operation == "source.context" else {"id"}
         exact_keys(payload, required, {"offset"} if operation == "source.context" else set())
         item = self.instance(payload["id"])
         if item["connector_id"] != "alterdata.postgres" or not item["enabled"]:
             raise AppError("Selecione uma conexao Alterdata habilitada.")
         try:
+            if operation == 'source.eligibility.invalidate':
+                self.db.execute('DELETE FROM source_eligibility WHERE instance_id=?', (item['id'],))
+                self.audit('source.eligibility.invalidated', item['id'])
+                return {'status': 'PASS'}
+            if operation == 'source.profile.get':
+                return self.source_context.profile(item['id'])
             if operation == "source.profile.import":
                 self.source_context.import_profile(item["id"], payload["profile"])
                 self.audit("source.profile.imported", item["id"])
@@ -505,7 +519,7 @@ class LocalApplication:
             return self.test_connector(payload)
         if operation == "alterdata.discover":
             return self.discover_alterdata(payload)
-        if operation in {"source.profile.import", "source.directory", "source.companies", "source.context", "source.summary"}:
+        if operation in {"source.profile.import", "source.profile.get", "source.eligibility.apply", "source.eligibility.invalidate", "source.directory", "source.companies", "source.context", "source.summary"}:
             return self.source_operation(operation, payload)
         if operation == "manifest.inspect":
             return self.inspect_manifest(payload)

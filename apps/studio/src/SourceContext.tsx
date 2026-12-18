@@ -5,6 +5,7 @@ import { request, type PageProps } from './types';
 type Company = { external_id: string; name: string; tax_id: string; identity_state: string; eligible: boolean; eligibility: string };
 type Location = { database: string; schema: string; relation: string; module: string; entity: string | null; scope: string; period_columns: string[] };
 type Context = { company: Company; locations: Location[]; total_locations: number; offset: number; next_offset: number | null; schema_fingerprint: string; captured_at: string; collection_allowed: boolean; reason: string };
+type Provider = { configured: boolean; credential_active: boolean; provider_label?: string };
 
 export default function SourceContext({ instanceId, credentialId, run, busy, error, onClose }: Pick<PageProps, 'run' | 'busy' | 'error'> & { instanceId: string; credentialId: string; onClose: () => void }) {
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -13,9 +14,19 @@ export default function SourceContext({ instanceId, credentialId, run, busy, err
   const [context, setContext] = useState<Context | null>(null);
   const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
   const [localError, setLocalError] = useState('');
+  const [provider, setProvider] = useState<Provider>({ configured: false, credential_active: false });
+  const [activityResult, setActivityResult] = useState<{ active: number; source_records: number; valid_until: string } | null>(null);
+  const reloadActivity = async () => {
+    try {
+      setProvider(await request<Provider>('source.provider.status', { id: instanceId }));
+      const result = await request<{ companies: Company[] }>('source.companies', { id: instanceId });
+      setCompanies(result.companies); setContext(null); setSelected(''); setSummary(null); setLocalError('');
+    } catch { setLocalError('Não foi possível atualizar a atividade no diretório local.'); }
+  };
   useEffect(() => {
     let mounted = true;
     void request<{ companies: Company[] }>('source.companies', { id: instanceId }).then(result => { if (mounted) setCompanies(result.companies); }).catch(() => { if (mounted) setLocalError('Não foi possível consultar o diretório local.'); });
+    void request<Provider>('source.provider.status', { id: instanceId }).then(result => { if (mounted) setProvider(result); }).catch(() => { if (mounted) setLocalError('Não foi possível consultar a configuração do provedor de atividade.'); });
     return () => { mounted = false; };
   }, [instanceId]);
   const loadContext = async (companyCode: string, offset = 0) => {
@@ -24,6 +35,21 @@ export default function SourceContext({ instanceId, credentialId, run, busy, err
   };
   return <Dialog title="Empresas e fontes Alterdata" wide busy={busy} error={error || localError} onClose={onClose}>
     <Notice>O cadastro vem do Alterdata. A atividade deve ser confirmada pelo provedor de elegibilidade. Nome parecido, existência de lançamentos ou status do Alterdata não liberam uma empresa.</Notice>
+    <fieldset><legend>Atividade das empresas{provider.provider_label ? ` · ${provider.provider_label}` : ''}</legend>
+      <p>{provider.configured
+        ? provider.credential_active ? 'Credencial vinculada ao Cofre. Atualize a atividade para confirmar quais empresas podem ser consultadas.' : 'Vincule o arquivo de credenciais da API para consultar a atividade.'
+        : 'Importe o perfil de conexão fornecido para esta implantação e depois vincule o arquivo de credenciais da API.'}</p>
+      <div className="connector-toolbar">
+        <Button variant="quiet" disabled={busy} onClick={async () => { if (await run('source.provider.configure-file', { id: instanceId })) await reloadActivity(); }}>{provider.configured ? 'Trocar perfil do provedor' : 'Importar perfil do provedor'}</Button>
+        <Button variant="secondary" disabled={busy || !provider.configured} onClick={async () => { if (await run('source.provider.credentials-file', { id: instanceId })) await reloadActivity(); }}>Vincular credenciais da API</Button>
+        <Button disabled={busy || !provider.credential_active} onClick={async () => {
+          const result = await run<{ active: number; source_records: number; valid_until: string }>('source.provider.refresh', { id: instanceId });
+          if (result) { setActivityResult(result); await reloadActivity(); }
+        }}>Atualizar atividade</Button>
+      </div>
+      {activityResult && <p role="status">{activityResult.active} empresas confirmadas ativas entre {activityResult.source_records} cadastros do provedor. Confirmação válida até {new Date(activityResult.valid_until).toLocaleTimeString('pt-BR')}.</p>}
+      <small>O arquivo de credenciais é lido pelo aplicativo e protegido no Cofre. A consulta externa acontece ao clicar em Atualizar atividade.</small>
+    </fieldset>
     <div className="connector-toolbar"><Button variant="secondary" disabled={busy || !credentialId} onClick={async () => {
       if (await run('source.directory', { id: instanceId, credential_id: credentialId }, 'Diretório atualizado.')) {
         const result = await request<{ companies: Company[] }>('source.companies', { id: instanceId });
