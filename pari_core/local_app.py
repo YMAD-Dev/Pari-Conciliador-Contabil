@@ -14,7 +14,7 @@ from pari_sdk.manifest import ConnectorManifest, ConnectorRegistry
 from pari_sdk.validation import validate_sync_page
 from .validation import validate_bank_balance
 from .discovery import AlterdataDiscoveryService, DiscoveryContextStore
-from .postgres import PostgresConnectionConfig
+from .postgres import PostgresConnectionConfig, PostgresConnectionError
 
 
 class AppError(ValueError):
@@ -351,6 +351,10 @@ class LocalApplication:
             config = PostgresConnectionConfig(**item["configuration"])
             service = AlterdataDiscoveryService(self.discovery_store)
             discovery = service.discover_postgres(item["id"], config, password, companies=())
+        except PostgresConnectionError as error:
+            self.db.execute("UPDATE connector_instances SET state='error', last_tested=?, last_result=? WHERE id=?", (now(), error.code, item["id"]))
+            self.audit("alterdata.catalog.discovered", item["id"], "fail")
+            raise AppError(str(error)) from None
         except (TypeError, ValueError, RuntimeError):
             self.db.execute("UPDATE connector_instances SET state='error', last_tested=?, last_result=? WHERE id=?", (now(), "ALTERDATA_DISCOVERY_FAILED", item["id"]))
             self.audit("alterdata.catalog.discovered", item["id"], "fail")

@@ -36,6 +36,20 @@ class PostgresConnectionConfig:
                 raise ValueError("Invalid PostgreSQL CA certificate path")
 
 
+class PostgresConnectionError(RuntimeError):
+    """A classified error with fixed messages, never raw driver details."""
+
+    def __init__(self, code: str):
+        self.code = code
+        messages = {
+            "TLS_UNAVAILABLE": "O servidor nao oferece TLS, mas a conexao exige criptografia. Em Detalhes tecnicos, escolha TLS quando disponivel somente se confiar na rede. Essa opcao pode transmitir os dados sem criptografia.",
+            "AUTH_FAILED": "O servidor recusou o usuario ou a senha do PostgreSQL. Confira as credenciais de acesso ao banco.",
+            "DATABASE_MISSING": "O banco informado nao existe. Revise o nome em Detalhes tecnicos ou deixe o campo vazio para localizar automaticamente.",
+            "CONNECTION_FAILED": "PostgreSQL read-only connection failed. Confira o servidor, a porta e as permissoes de rede.",
+        }
+        super().__init__(messages.get(code, messages["CONNECTION_FAILED"]))
+
+
 @contextmanager
 def connect_read_only(config: PostgresConnectionConfig, password: str) -> Iterator[object]:
     """Open a TLS-configured session whose transaction cannot write.
@@ -67,8 +81,18 @@ def connect_read_only(config: PostgresConnectionConfig, password: str) -> Iterat
 
     try:
         connection = psycopg.connect(**parameters)
-    except Exception:
-        raise RuntimeError("PostgreSQL read-only connection failed.") from None
+    except Exception as error:
+        # Inspect internally, but never forward server text or identifiers.
+        raw = str(error).lower()
+        sqlstate = getattr(error, "sqlstate", None)
+        code = "CONNECTION_FAILED"
+        if "does not support ssl" in raw or "does not support tls" in raw:
+            code = "TLS_UNAVAILABLE"
+        elif sqlstate == "28P01" or "password authentication failed" in raw:
+            code = "AUTH_FAILED"
+        elif sqlstate == "3D000":
+            code = "DATABASE_MISSING"
+        raise PostgresConnectionError(code) from None
 
     try:
         with connection.transaction():

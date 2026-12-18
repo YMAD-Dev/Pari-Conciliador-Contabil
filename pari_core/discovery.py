@@ -15,7 +15,7 @@ from pari_sdk.discovery.postgres import (
     PostgresCatalogScanner,
     map_company_coverage,
 )
-from .postgres import PostgresConnectionConfig, connect_read_only
+from .postgres import PostgresConnectionConfig, PostgresConnectionError, connect_read_only
 
 
 DATABASES_SQL = """
@@ -153,10 +153,12 @@ class AlterdataDiscoveryService:
                     names = [str(row[0]) for row in rows]
                     break
                 except RuntimeError as error:
+                    if isinstance(error, PostgresConnectionError) and error.code in {"TLS_UNAVAILABLE", "AUTH_FAILED"}:
+                        raise
                     last_error = error
             if not names:
                 if last_error:
-                    raise RuntimeError("Could not enumerate accessible PostgreSQL databases.") from None
+                    raise last_error from None
                 raise RuntimeError("No connectable PostgreSQL database was found.")
             if len(names) > 100:
                 raise RuntimeError("The server has more than 100 accessible databases; select a database in advanced settings.")

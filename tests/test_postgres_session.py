@@ -78,6 +78,19 @@ class PostgresSessionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PostgresConnectionConfig(host="db.internal", database="ledger", username="reader", sslmode="disable")
 
+    def test_tls_unavailable_is_classified_without_leaking_server_details(self):
+        import types
+        from pari_core.postgres import PostgresConnectionError
+        def fail(**kwargs):
+            raise RuntimeError("private-server: server does not support SSL, but SSL was required; secret")
+        with patch.dict(sys.modules, {"psycopg": types.SimpleNamespace(connect=fail)}):
+            with self.assertRaises(PostgresConnectionError) as result:
+                with connect_read_only(self.config, "secret"):
+                    pass
+        self.assertEqual(result.exception.code, "TLS_UNAVAILABLE")
+        self.assertNotIn("private-server", str(result.exception))
+        self.assertNotIn("secret", str(result.exception))
+
     def test_dsn_like_host_is_rejected(self):
         with self.assertRaises(ValueError):
             PostgresConnectionConfig(host="postgres://user:password@db", database="ledger", username="reader")
