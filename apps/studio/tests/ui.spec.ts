@@ -109,7 +109,7 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await expect(dialog.getByLabel('Senha')).toBeVisible();
   await expect(dialog.getByLabel(/Nome do banco/)).toHaveCount(0);
   await dialog.getByLabel('Servidor ou IP').fill('192.0.2.10');
-  await dialog.getByLabel('Usu\u00e1rio').fill('YAN');
+  await dialog.getByLabel('Usu\u00e1rio').fill('DEMO_READER');
   await dialog.getByLabel('Senha').fill('synthetic-password');
   await expectAccessible(page);
   await dialog.getByRole('button', { name: 'Conectar e localizar bancos' }).click();

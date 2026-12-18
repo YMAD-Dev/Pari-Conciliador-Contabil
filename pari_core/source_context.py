@@ -45,7 +45,7 @@ def valid_tax_id(value: str) -> bool:
 
 def parse_profile(raw: object) -> dict:
     keys = {"version", "database", "reviewed_at", "directory", "schema_modules", "families", "shared", "suffix_width"}
-    if not isinstance(raw, dict) or not keys <= set(raw) or set(raw) - keys - {"eligibility_provider", "linked", "dimensions"} or raw["version"] != 1:
+    if not isinstance(raw, dict) or not keys <= set(raw) or set(raw) - keys - {"eligibility_provider", "linked", "dimensions", "family_links"} or raw["version"] != 1:
         raise SourceContextError("Perfil de descoberta incompatível.")
     if not isinstance(raw["database"], str) or not raw["database"]:
         raise SourceContextError("O perfil precisa indicar o banco de origem.")
@@ -93,10 +93,26 @@ def parse_profile(raw: object) -> dict:
             raise SourceContextError('Entidade vinculada invalida.')
         if raw['shared'].get(source, {}).get('company_column') != rule['source_company_column']:
             raise SourceContextError('O vinculo exige uma origem com escopo de empresa revisado.')
+    family_links = raw.get('family_links', {})
+    if not isinstance(family_links, dict) or len(family_links) > 100:
+        raise SourceContextError('Vinculos de familias invalidos.')
+    for entity, rule in family_links.items():
+        if not isinstance(entity, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,79}', entity) or not isinstance(rule, dict) or set(rule) != {'target_relation', 'source_family', 'source_key', 'target_key', 'source_filter'}:
+            raise SourceContextError('Vinculo de familia invalido.')
+        if not isinstance(rule['source_family'], str) or rule['source_family'] not in raw['families'] or len(rule['source_family'].split('.')) != 2:
+            raise SourceContextError('O vinculo exige familia de origem revisada.')
+        if not isinstance(rule['target_relation'], str) or len(rule['target_relation'].split('.')) != 2:
+            raise SourceContextError('Destino de vinculo invalido.')
+        for value in [*rule['source_family'].split('.'), *rule['target_relation'].split('.'), rule['source_key'], rule['target_key']]:
+            quote_identifier(value)
+        predicate = rule['source_filter']
+        if not isinstance(predicate, dict) or set(predicate) != {'column', 'equals'} or not isinstance(predicate['equals'], str) or not 1 <= len(predicate['equals']) <= 40:
+            raise SourceContextError('Filtro de vinculo invalido.')
+        quote_identifier(predicate['column'])
     dimensions = raw.get('dimensions', {})
     if not isinstance(dimensions, dict) or len(dimensions) > 100:
         raise SourceContextError('Classificacoes de fonte invalidas.')
-    entities = set(raw['families'].values()) | {r['entity'] for r in raw['shared'].values()} | {r['entity'] for r in linked.values()}
+    entities = set(raw['families'].values()) | {r['entity'] for r in raw['shared'].values()} | {r['entity'] for r in linked.values()} | set(family_links)
     for entity, definitions in dimensions.items():
         if entity not in entities or not isinstance(definitions, dict) or not 1 <= len(definitions) <= 2:
             raise SourceContextError('A classificacao exige uma entidade de fonte revisada.')
@@ -339,6 +355,25 @@ class SourceContextService:
                 **({'link': linked} if linked else {}),
                 'dimensions': profile.get('dimensions', {}).get(linked['entity'] if linked else profile['families'].get(family) if suffix else shared['entity'] if shared else None, {}),
             })
+        if code and len(code) == width:
+            for entity, rule in profile.get('family_links', {}).items():
+                source_schema, prefix = rule['source_family'].split('.')
+                source_name = prefix + code
+                target_schema, target_name = rule['target_relation'].split('.')
+                source = indexed.get(source_schema+'.'+source_name)
+                target = indexed.get(rule['target_relation'])
+                source_columns = {c['name'] for c in source['columns']} if source else set()
+                target_columns = {c['name'] for c in target['columns']} if target else set()
+                target_family = target_schema+'.'+target_name[:-width] if len(target_name) > width else ''
+                other_company = target_family in profile['families'] and target_name[-width:].isascii() and target_name[-width:].isdigit() and target_name[-width:] != code
+                valid = not other_company and {rule['source_key'], rule['source_filter']['column']} <= source_columns and rule['target_key'] in target_columns
+                locations.append({'database': profile['database'], 'schema': target_schema, 'relation': target_name,
+                    'module': profile['schema_modules'].get(target_schema, 'unknown'), 'entity': entity,
+                    'scope': 'reviewed_family_link' if valid else 'candidate_only', 'company_columns': [],
+                    'period_columns': [c['name'] for c in target['columns'] if c['data_type'] in {'date', 'timestamp without time zone', 'timestamp with time zone'}] if target else [],
+                    'content_read': False, 'collection_allowed': bool(company['eligible'] and valid),
+                    'dimensions': profile.get('dimensions', {}).get(entity, {}),
+                    'link': {**rule, 'source_relation': source_schema+'.'+source_name}})
         context = {'company': company, 'schema_fingerprint': inventory['fingerprint'], 'profile_sha256': hashlib.sha256(json.dumps(profile, ensure_ascii=False, sort_keys=True).encode()).hexdigest(), 'captured_at': inventory['captured_at'],
                    'locations': locations, 'collection_allowed': company['eligible'], 'reason': 'ELIGIBLE' if company['eligible'] else company['eligibility']}
         if offset == 0:
@@ -377,7 +412,12 @@ class SourceContextService:
                     projections += [f'MIN({quote_identifier(column)})', f'MAX({quote_identifier(column)})']
                 params = ()
                 where = ''
-                if location['scope'] in {'reviewed_company_column', 'reviewed_link'}:
+                if location['scope'] == 'reviewed_family_link':
+                    link = location['link']
+                    source_schema, source_name = link['source_relation'].split('.')
+                    params = (link['source_filter']['equals'],)
+                    where = ' WHERE ' + quote_identifier(link['target_key']) + ' IN (SELECT DISTINCT ' + quote_identifier(link['source_key']) + ' FROM ' + quote_identifier(source_schema) + '.' + quote_identifier(source_name) + ' WHERE ' + quote_identifier(link['source_filter']['column']) + '=%s)'
+                elif location['scope'] in {'reviewed_company_column', 'reviewed_link'}:
                     link = location.get('link') if location['scope'] == 'reviewed_link' else None
                     key = link['source_company_column'] if link else location['company_columns'][0]
                     source_schema, source_name = link['source_relation'].split('.') if link else (location['schema'], location['relation'])
@@ -404,12 +444,13 @@ class SourceContextService:
                     breakdowns = self.classify_source(instance_id, external_id, connection, location, relation, where, params, values[0])
                     complete = all(b['status'] in {'COMPLETE', 'EMPTY'} for b in breakdowns)
                     link_coverage = None
-                    if location['scope'] == 'reviewed_link':
+                    if location['scope'] in {'reviewed_link', 'reviewed_family_link'}:
                         link = location['link']
                         source_schema, source_name = link['source_relation'].split('.')
                         source_key = 's.' + quote_identifier(link['source_key'])
                         target_key = 't.' + quote_identifier(link['target_key'])
-                        source_scope = 's.' + quote_identifier(link['source_company_column']) + ' IN (' + ','.join('%s' for _ in params) + ')'
+                        source_scope = ('s.' + quote_identifier(link['source_filter']['column']) + '=%s' if location['scope'] == 'reviewed_family_link'
+                                        else 's.' + quote_identifier(link['source_company_column']) + ' IN (' + ','.join('%s' for _ in params) + ')')
                         coverage_query = ('SELECT COUNT(*), SUM(CASE WHEN ' + source_key + ' IS NULL THEN 1 ELSE 0 END), '
                                           'SUM(CASE WHEN ' + source_key + ' IS NOT NULL AND NOT EXISTS (SELECT 1 FROM '
                                           + quote_identifier(location['schema']) + '.' + quote_identifier(location['relation']) + ' t WHERE '
@@ -427,7 +468,7 @@ class SourceContextService:
                                     'classifications': breakdowns, 'classification_status': 'NOT_CONFIGURED' if not breakdowns else 'COMPLETE' if all(b['status'] in {'COMPLETE', 'EMPTY'} for b in breakdowns) else 'PARTIAL',
                                     **({'link_coverage': link_coverage} if link_coverage else {}), 'status': 'PASS' if complete else 'PARTIAL'})
                 except Exception:
-                    results.append({'schema': location['schema'], 'relation': location['relation'], 'status': 'SOURCE_ERROR'})
+                    results.append({'schema': location['schema'], 'relation': location['relation'], 'entity': location['entity'], 'status': 'SOURCE_ERROR'})
         result = {'status': 'PARTIAL' if any(r['status'] != 'PASS' for r in results) else 'PASS',
                   'external_id': external_id, 'checked_at': datetime.now(timezone.utc).isoformat(),
                   'schema_fingerprint': context['schema_fingerprint'], 'sources': results,

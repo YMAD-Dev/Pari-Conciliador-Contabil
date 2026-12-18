@@ -44,6 +44,8 @@ O modo opcional `sign` aceita colunas numéricas e rótulos para `negative`, `po
 
 ## Private installation boundary
 
+Perfis podem declarar `family_links` para consultar terceiros referenciados em uma família de documentos com sufixo de empresa já revisada. Cada regra informa `target_relation`, `source_family`, `source_key`, `target_key` e `source_filter` com `column`/`equals`. O motor resolve o sufixo exato da empresa e parametriza a igualdade; não aceita SQL no perfil. Uma família não revisada não pode autorizar um vínculo. O mesmo cadastro pode aparecer em papéis diferentes, com contagens separadas e potencial sobreposição; não somar essas contagens como terceiros únicos.
+
 Os vínculos também verificam as referências da origem dentro do escopo da empresa. Referências nulas ou sem correspondência no destino tornam a fonte parcial; os registros encontrados continuam disponíveis no resumo. A interface apresenta contagens, classificações e lacunas, com o JSON recolhido em detalhes técnicos. Um cadastro global de terceiros não passa a pertencer exclusivamente à empresa por ser referenciado por ela.
 
 Profiles, fiscal identities, directory contents, source inventories, coverage snapshots and credentials stay out of the public repository. A profile imported by a deployment operator does not establish universal vendor schema semantics. The public core provides the mechanism and contract. A particular provider, source profile and business mappings need separate live validation.

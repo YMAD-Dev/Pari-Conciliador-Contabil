@@ -1,11 +1,11 @@
 # Roadmap universal revisado
 
-Este roteiro substitui a ordem anterior: núcleo e SDK precedem integrações específicas. Fases dependentes não são declaradas prontas por existirem apenas como protocolo. Apenas a Sprint 00 é o alvo de conclusão da primeira entrega; demais sprints permanecem no backlog do produto.
+Este roteiro define a ordem do produto: núcleo e SDK precedem integrações específicas. Fases dependentes não são declaradas prontas por existirem apenas como protocolo. O código, os testes e os limites documentados de cada entrega devem ser avaliados separadamente da homologação de uma implantação privada.
 
 | Sprint | Dependências | Entrega e critério de aceite |
 | --- | --- | --- |
 | 00 — arquitetura universal | Referências autorizadas | Modelos, SDK, fronteiras, configurações/cofre definidos, pacote, repositórios e licença; testes executáveis sem provedor privado |
-| 01 — fundação portátil | 00 | Studio React/TypeScript/Tauri, design autorizado, configuração toda gráfica, cofre do SO, onboarding, central de conectores, dados sintéticos, instalação limpa e atualização |
+| 01 — fundação portátil | 00 | Studio React/TypeScript com host desktop, design autorizado, configuração toda gráfica, cofre do SO, onboarding, central de conectores, dados sintéticos, instalação limpa e atualização |
 | 02 — conectores iniciais | 01 | Fonte contábil autorizada, diretório/eligibilidade, financeiro, testes contratuais com schemas e permissões reais; adaptadores privados externos |
 | 03 — documentos e Microsoft 365 | 01, 02 | Local/SMB, Graph, SharePoint/OneDrive como entrada e saída, interface de navegação e fila persistente com recibo verificado |
 | 04 — aquisição fiscal | 02, 03 | Certificados e provedor de senha de planilha protegida, worker fiscal versionado, documentos fiscais, autorização e cobertura |

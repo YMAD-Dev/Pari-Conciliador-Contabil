@@ -6,9 +6,13 @@ type Company = { external_id: string; name: string; tax_id: string; identity_sta
 type Location = { database: string; schema: string; relation: string; module: string; entity: string | null; scope: string; period_columns: string[]; dimensions?: Record<string, { label: string; labels: Record<string, string>; notes: string }> };
 type Context = { company: Company; locations: Location[]; total_locations: number; offset: number; next_offset: number | null; schema_fingerprint: string; captured_at: string; collection_allowed: boolean; reason: string };
 type Provider = { configured: boolean; credential_active: boolean; provider_label?: string };
-type SourceSummary = { status: string; sources: { schema: string; relation: string; status: string; records?: number;
+type SourceSummary = { status: string; sources: { schema: string; relation: string; entity?: string; status: string; records?: number;
   classifications?: { dimension: string; label: string; status: string; groups: { source_code: string | null; label: string; records: number; mapped: boolean }[] }[];
   link_coverage?: { source_records: number; null_reference_records: number; missing_reference_records: number } }[] };
+const ENTITY_LABELS: Record<string, string> = {
+  suppliers_in_purchased_services: 'Fornecedores de serviços tomados',
+  suppliers_in_incoming_goods: 'Fornecedores de notas de entrada',
+};
 
 export default function SourceContext({ instanceId, credentialId, run, busy, error, onClose }: Pick<PageProps, 'run' | 'busy' | 'error'> & { instanceId: string; credentialId: string; onClose: () => void }) {
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -88,8 +92,8 @@ export default function SourceContext({ instanceId, credentialId, run, busy, err
       {summary && <section aria-label="Resumo das fontes consultadas">
         <Notice>Resumo das fontes da empresa. Contagens e classificações ajudam a localizar informações; a conciliação contábil exige a análise dos valores e documentos.</Notice>
         <p>{summary.sources.length} fontes consultadas. {summary.sources.filter(source => source.status !== 'PASS').length} com lacunas ou falhas para revisar.</p>
-        <div className="table-scroll"><table><thead><tr><th>Fonte</th><th>Registros</th><th>Resultado</th></tr></thead><tbody>{summary.sources.map(source => <tr key={`${source.schema}.${source.relation}`}>
-          <td>{source.schema}.{source.relation}</td><td>{source.records?.toLocaleString('pt-BR') ?? 'Indisponível'}</td>
+        <div className="table-scroll"><table><thead><tr><th>Fonte</th><th>Registros</th><th>Resultado</th></tr></thead><tbody>{summary.sources.map(source => <tr key={`${source.schema}.${source.relation}.${source.entity || ''}`}>
+          <td>{ENTITY_LABELS[source.entity || ''] || source.entity || 'Fonte consultada'}<br /><small>{source.schema}.{source.relation}</small></td><td>{source.records?.toLocaleString('pt-BR') ?? 'Indisponível'}</td>
           <td><strong>{source.status === 'PASS' ? 'Consultada' : source.status === 'PARTIAL' ? 'Revisar lacunas' : 'Falha na consulta'}</strong>
             {(source.classifications || []).map(classification => <div key={classification.dimension}><p>{classification.label}</p>
               {classification.groups.length ? <ul>{classification.groups.map((group, index) => <li key={index}>{group.mapped ? group.label : `Código ${group.source_code ?? 'ausente'} sem classificação confirmada`}: {group.records.toLocaleString('pt-BR')}</li>)}</ul> : <p>{classification.status === 'EMPTY' ? 'Sem registros nesta fonte.' : 'Classificação indisponível; consulte os detalhes técnicos.'}</p>}
@@ -99,7 +103,7 @@ export default function SourceContext({ instanceId, credentialId, run, busy, err
         <details><summary>Detalhes técnicos do resumo</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 11 }}>{JSON.stringify(summary, null, 2)}</pre></details>
       </section>}
       <p>{context.total_locations} locais identificados como fontes ou candidatos. Objetos candidatos ainda precisam de validação de escopo e significado.</p>
-      <div className="table-scroll"><table><thead><tr><th>Fonte</th><th>Módulo</th><th>Escopo</th><th>Campos de data</th></tr></thead><tbody>{context.locations.map(location => <tr key={`${location.database}.${location.schema}.${location.relation}`}><td>{location.schema}.{location.relation}<br /><small>{location.entity || 'Significado pendente'}</small>{Object.entries(location.dimensions || {}).map(([name, definition]) => <details key={name}><summary>{definition.label}</summary><p>{Object.entries(definition.labels).map(([code, label]) => `${code}: ${label}`).join(' | ')}</p><small>{definition.notes}</small></details>)}</td><td>{location.module}</td><td>{location.scope === 'candidate_only' ? 'Candidato' : 'Regra revisada'}</td><td>{location.period_columns.join(', ') || 'Não identificado'}</td></tr>)}</tbody></table></div>
+      <div className="table-scroll"><table><thead><tr><th>Fonte</th><th>Módulo</th><th>Escopo</th><th>Campos de data</th></tr></thead><tbody>{context.locations.map(location => <tr key={`${location.database}.${location.schema}.${location.relation}.${location.entity || ''}`}><td>{location.schema}.{location.relation}<br /><small>{location.entity || 'Significado pendente'}</small>{Object.entries(location.dimensions || {}).map(([name, definition]) => <details key={name}><summary>{definition.label}</summary><p>{Object.entries(definition.labels).map(([code, label]) => `${code}: ${label}`).join(' | ')}</p><small>{definition.notes}</small></details>)}</td><td>{location.module}</td><td>{location.scope === 'candidate_only' ? 'Candidato' : 'Regra revisada'}</td><td>{location.period_columns.join(', ') || 'Não identificado'}</td></tr>)}</tbody></table></div>
       <div className="form-actions"><Button variant="quiet" disabled={busy || context.offset === 0} onClick={() => { void loadContext(selected, Math.max(0, context.offset - 200)); }}>Anterior</Button><span>{Math.min(context.offset + 1, context.total_locations)}–{Math.min(context.offset + 200, context.total_locations)} de {context.total_locations}</span><Button variant="quiet" disabled={busy || context.next_offset === null} onClick={() => { if (context.next_offset !== null) void loadContext(selected, context.next_offset); }}>Próximas fontes</Button></div>
     </>}
   </Dialog>;

@@ -219,6 +219,48 @@ class SourceContextTests(unittest.TestCase):
         with self.assertRaises(SourceContextError):
             parse_profile({**self.profile, 'reviewed_at': '2100-01-01T00:00:00+00:00'})
 
+    def test_family_link_binds_document_role_and_exact_company_suffix(self):
+        company = tuple(self.db.execute('SELECT * FROM source_company_directory').fetchone())
+        rule = {'target_relation':'ledger.parties','source_family':'ledger.documents','source_key':'party_id',
+                'target_key':'id','source_filter':{'column':'kind','equals':'IN'}}
+        profile = {**self.profile, 'families':{**self.profile['families'],'ledger.documents':'documents'},
+                   'family_links':{'incoming_parties':rule}}
+        with self.assertRaises(SourceContextError):
+            parse_profile({**profile,'family_links':{'incoming_parties':{**rule,'source_family':'unreviewed.family'}}})
+        self.service.import_profile('source', profile)
+        self.db.execute('INSERT INTO source_company_directory VALUES(?,?,?,?,?,?)', company)
+        inventory = json.loads(self.db.execute('SELECT inventory_json FROM discovery_runs').fetchone()[0])
+        inventory['relations'] += [
+            {'schema':'ledger','name':'parties','columns':[{'name':'id','data_type':'character varying'}]},
+            *[{'schema':'ledger','name':'documents'+suffix,'columns':[{'name':'party_id','data_type':'character varying'},{'name':'kind','data_type':'character varying'}]} for suffix in ['00042','00043']]]
+        self.db.execute('UPDATE discovery_runs SET inventory_json=?',(json.dumps(inventory),))
+        now = datetime.now(timezone.utc)
+        identity = FiscalIdentity(country='BR',scheme='CNPJ',value='04252011000110',verified=True)
+        self.service.apply_eligibility('source','test.provider',(CustomerEligibility(fiscal_identity=identity,status=EligibilityStatus.ACTIVE,provider_id='test.provider',checked_at=now,valid_until=now+timedelta(minutes=15)),),'a'*64)
+        calls=[]
+        class Connection:
+            def transaction(self):return nullcontext()
+            def execute(self,query,params):calls.append((query,params));self.query=query;return self
+            def fetchone(self):
+                if 'NOT EXISTS' in self.query:return (3,0,1)
+                return (2,now.date(),now.date()) if 'entries00042' in self.query or '"shared"' in self.query else (2,)
+        @contextmanager
+        def connect(*args):yield Connection()
+        with patch('pari_core.source_context.connect_read_only',side_effect=connect):
+            result=self.service.summarize_company('source','42',PostgresConnectionConfig(host='db.test',database='ledger',username='reader'),'synthetic-password')
+        linked=next(s for s in result['sources'] if s.get('entity')=='incoming_parties')
+        self.assertEqual(linked['status'],'PARTIAL')
+        self.assertEqual(linked['link_coverage']['missing_reference_records'],1)
+        query,params=next(c for c in calls if 'FROM "ledger"."parties" WHERE' in c[0])
+        self.assertIn('FROM "ledger"."documents00042" WHERE "kind"=%s',query)
+        self.assertEqual(params,('IN',))
+        self.assertTrue(all('documents00043' not in q for q,_ in calls))
+        profile['family_links']['incoming_parties'] = {**rule,'target_relation':'ledger.documents00043','target_key':'party_id'}
+        self.db.execute('UPDATE source_mapping_profiles SET profile_json=? WHERE instance_id=?',(json.dumps(parse_profile(profile)),'source'))
+        location = next(s for s in self.service.company_context('source','42')['locations'] if s.get('entity')=='incoming_parties')
+        self.assertEqual(location['scope'],'candidate_only')
+        self.assertFalse(location['collection_allowed'])
+
     def test_linked_accounts_use_only_plan_assigned_to_bound_company(self):
         link = {'entity': 'chart_accounts', 'source_relation': 'ledger.shared',
                 'source_company_column': 'company_id', 'source_key': 'plan_id', 'target_key': 'plan_id'}

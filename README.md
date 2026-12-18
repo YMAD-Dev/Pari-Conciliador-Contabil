@@ -8,7 +8,7 @@
 
 <p align="center"><em>Pari Studio · ambiente de demonstração com dados inteiramente sintéticos.</em></p>
 
-> **Estado do projeto:** desenvolvimento ativo. A interface desktop, a persistência local, o cofre protegido pelo sistema operacional e o núcleo inicial estão implementados. Conectores de fornecedores e conciliação contábil operacional ainda não foram homologados. A demonstração não representa dados nem resultados de uma empresa real.
+> **Estado do projeto:** desenvolvimento ativo. A interface desktop, a persistência local, o cofre do sistema e os conectores iniciais estão implementados. Conexões e leituras de uma implantação devem ser homologadas com suas próprias permissões, perfis e fontes. A conciliação contábil operacional completa continua no roadmap. A demonstração usa dados sintéticos.
 
 ## O que é o Pari
 
@@ -25,7 +25,7 @@ O projeto é composto por:
 - Modelos canônicos com valores monetários em centavos inteiros e proveniência explícita.
 - Validação inicial de partidas simples e compostas e de saldos bancários.
 - Contratos de conectores, controle de permissões e validação de respostas de elegibilidade.
-- Adaptador experimental Nibo com transporte seguro no processo host; ainda sem homologacao com conta real.
+- Conexão Nibo Contador por MCP/OAuth no host, com descoberta de ferramentas e leitura inicial de clientes. O adaptador financeiro REST legado permanece separado.
 - Descoberta PostgreSQL somente leitura, diretório e contexto local versionado, com contagens e períodos opcionais por empresa elegível e regras privadas revisadas. Esses agregados não produzem balancete nem conciliação.
 - Criação e verificação de pacotes locais com inventário e hashes dos arquivos.
 - Interface desktop com configuração inicial, demonstração sintética, central de conectores e armazenamento SQLite local.
@@ -142,6 +142,7 @@ Distribuído sob a licença [Apache 2.0](LICENSE). Consulte também [docs/LICENC
 - [Roadmap](docs/ROADMAP.md)
 - [Arquitetura](docs/ARQUITETURA.md)
 - [SDK e conectores](docs/SDK.md)
+- [Contrato de leitura contábil](docs/CONTRATO_CONTABIL.md)
 - [Estado e limites das integrações](docs/INTEGRACOES.md)
 - [Segurança](docs/SEGURANCA.md)
 
