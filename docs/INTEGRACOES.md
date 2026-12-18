@@ -6,9 +6,11 @@ This page distinguishes local implementation from provider and deployment homolo
 
 ## Alterdata PostgreSQL discovery
 
-The Studio now accepts a PostgreSQL host, database, user, verified TLS mode and optional CA certificate path. The password is entered separately in the operating-system Vault. Discovery uses a read-only transaction, enumerates readable schemas, tables, views, materialized views, columns, primary/foreign keys, indexes and comments, and stores a versioned inventory in the local Pari database. It never selects source rows.
+O Studio solicita servidor/IP, usuário e senha, protegendo a senha no Cofre do sistema. Banco, porta, modo TLS e certificado CA ficam nas opções avançadas. O inventário usa uma transação somente leitura e registra schemas, tabelas, views, colunas, chaves, índices e comentários acessíveis, com histórico privado. A etapa de catálogo consulta metadados; diretório e resumos de conteúdo são operações separadas.
 
 The scanner retains unknown relations and uses generic module-name heuristics only as candidates. Studio supports a reviewed private company directory, exact fiscal identity matching and explicit customer-activity refresh from an authorized private OAuth provider. Reviewed suffix, company-column and single-hop linked rules enable aggregate coverage queries for eligible companies. This does not normalize account balances, entries, invoices, payroll, vacations, 13th salary, suppliers or taxes into canonical business records.
+
+Perfis revisados também podem declarar classificações por código ou sinal, com hashes das evidências. O resumo mostra códigos sem significado confirmado e referências sem correspondência como lacunas; não usa categorias padrão para ocultá-los. A convenção de sinais pertence à implantação e não é fixada no core. Veja [regras e limites do contexto](SOURCE_CONTEXT.md).
 
 The public Alterdata ePlugin documentation describes outbound accounting entry import, not the read-only PostgreSQL schema or its semantics. This connector must not be represented as a complete Alterdata integration until an authorized installation has validated schema access and the mappings. Deployment schemas, source inventories and live validation data remain private and are not part of the public repository.
 
@@ -30,7 +32,7 @@ Sprint 02 remains in progress until all of these are evidenced:
 
 - an explicitly authorized eligibility provider supplies complete, fresh, unique company identities and active status.
 - An authorized Alterdata PostgreSQL installation validates catalog visibility, company isolation and mappings for required modules and periods.
-- A real authorized Nibo account validates authentication, company scope, paging and normalization.
+- A conta Nibo autorizada valida OAuth, descoberta MCP e as operações de leitura efetivamente implementadas. A existência de uma ferramenta anunciada não comprova suporte a essa operação; o adaptador financeiro REST legado tem validação separada.
 - Failure, revocation, timeout, partial response and secret-handling checks pass in the packaged application.
 
 Local synthetic tests and a successful build do not satisfy the real-source gate.
