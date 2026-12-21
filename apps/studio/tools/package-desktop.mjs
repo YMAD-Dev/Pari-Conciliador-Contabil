@@ -21,6 +21,7 @@ await mkdir(path.dirname(release), { recursive: true });
 await mkdir(release, { recursive: false });
 execFileSync(python, ['-m', 'PyInstaller', '--clean', '--noconfirm', '--onefile', '--name', 'pari-engine',
   '--collect-submodules','msoffcrypto',
+  '--collect-data','pari_core',
   '--distpath', engineDist, '--workpath', engineWork, '--specpath', release, '--paths', core,
   path.join(studio, 'tools', 'engine_entry.py')], { cwd: core, stdio: 'inherit', windowsHide: true });
 
@@ -34,6 +35,7 @@ await mkdir(engineDirectory, { recursive: false });
 const engine = path.join(engineDist, 'pari-engine.exe');
 const bundledEngine = path.join(engineDirectory, 'pari-engine.exe');
 await copyFile(engine, bundledEngine);
+await cp(path.join(core,'docs','third-party'),path.join(application,'resources','third-party'),{recursive:true,force:false,errorOnExist:true});
 const fiscalDirectory=path.join(application,'resources','fiscal');
 await mkdir(fiscalDirectory);
 await cp(fiscalRuntime,path.join(fiscalDirectory,'php'),{recursive:true,force:false,errorOnExist:true});

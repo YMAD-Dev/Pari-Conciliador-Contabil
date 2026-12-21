@@ -26,6 +26,7 @@ const windowMocks = `(() => {
     native:{version:'0.1.0',vault_available:true,platform:'win32',storage:'Neste computador',packaged:false}});
   window.pari={invoke:async(op,p={})=>{ try {
     if(op==='fiscal.status')return {ok:true,data:{runtime_available:true,bindings:[]}};
+    if(op==='engine.snapshot')return {ok:true,data:{runs:[],inputs:[]}};
     if(op==='fiscal.snapshot')return {ok:true,data:{jobs:[],documents:[{id:p.before_nsu?'older-document':'newer-document',kind:'summary',issued_on:new Date().toISOString().slice(0,10),total_minor:p.before_nsu?9007199254740991:12345,fiscal_key:(p.before_nsu?'4':'3').repeat(44),sha256:'d'.repeat(64),identity_state:'authenticated-distribution'}],cursor:null,period_complete:false,next_cursor:p.before_nsu?null:'000000000000200'}};
     if(op==='microsoft365.list')return {ok:true,data:{connections:cloudConnections.map(c=>({...c}))}};
     if(op==='microsoft365.create'){cloudConnections.push({id:'cloud-test',label:p.label,provider:p.provider,access_mode:p.access_mode,bound:false,status:'disconnected',message:'Entre na conta.'});return {ok:true,data:{id:'cloud-test'}};}
@@ -305,6 +306,20 @@ test('preserva navegação, configurações e interface responsiva no celular', 
   await expectAccessible(page);
 });
 
+
+test('conciliação apresenta empresa e exercícios com acesso por teclado e no celular',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();
+  await page.getByRole('button',{name:'Continuar'}).click();
+  await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Conciliação bancária',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Conciliar exercícios'})).toBeDisabled();
+  await page.getByLabel('Anos da conciliação').fill('2024, 2025');
+  await expectAccessible(page);
+  await page.setViewportSize({width:390,height:844});
+  await expectAccessible(page);
+  await expect(page.getByText(/busca automática em todas as fontes/)).toBeVisible();
+});
 
 test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {
   await page.getByRole('button', { name: 'Continuar' }).click();

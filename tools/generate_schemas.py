@@ -10,6 +10,7 @@ from typing import get_args, get_origin, get_type_hints
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pari_models import accounting  # noqa: E402
+from pari_models import reconciliation  # noqa: E402
 
 
 def schema_for(annotation):
@@ -34,8 +35,8 @@ def schema_for(annotation):
 
 def main():
     definitions = {}
-    for name, model in vars(accounting).items():
-        if isinstance(model, type) and is_dataclass(model) and model.__module__ == accounting.__name__:
+    for name, model in {**vars(accounting),**vars(reconciliation)}.items():
+        if isinstance(model, type) and is_dataclass(model) and model.__module__ in {accounting.__name__,reconciliation.__name__}:
             hints = get_type_hints(model)
             definitions[name] = {"type": "object", "additionalProperties": False,
                                  "properties": {f.name: schema_for(hints[f.name]) for f in fields(model)},

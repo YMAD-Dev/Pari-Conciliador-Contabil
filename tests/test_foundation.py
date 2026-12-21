@@ -66,7 +66,7 @@ class ModelsTest(unittest.TestCase):
             data = json.loads((schemas / name).read_text(encoding="utf-8"))
             self.assertEqual(set(data["required"]), required)
             self.assertIs(data["additionalProperties"], False)
-        self.assertEqual(len(json.loads((schemas / "canonical-models.v1.schema.json").read_text(encoding="utf-8"))["$defs"]), 30)
+        self.assertEqual(len(json.loads((schemas / "canonical-models.v1.schema.json").read_text(encoding="utf-8"))["$defs"]), 33)
 
     def test_money_rejects_float_bool_and_string(self):
         for value in (1.1, True, "100"):

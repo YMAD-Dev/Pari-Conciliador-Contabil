@@ -101,12 +101,26 @@ def main():
     parser.add_argument('--output-job',action='store_true',help='A tarefa indicada pertence à fila de saída.')
     parser.add_argument('--index-job',action='store_true',help='A tarefa indicada atualiza o índice de metadados.')
     parser.add_argument('--fiscal-job',help='Executar uma consulta fiscal já autorizada e registrada.')
+    parser.add_argument('--engine-job',help='Executar uma conciliação sobre evidências disponíveis.')
     parser.add_argument('--fiscal-reprocess',action='store_true',help='Reprocessar apenas a resposta privada já vinculada à tarefa.')
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     application = LocalApplication(args.data_dir, host_transport=StdioAuthorizedJsonTransport())
     try:
+        if args.engine_job:
+            limited=False
+            try:
+                from .worker_limits import bound_accounting_worker
+                bound_accounting_worker()
+                limited=True
+                result=application.dispatch('engine.run',{'id':args.engine_job})
+                print(json.dumps({'ok':True,'data':result},ensure_ascii=False))
+            except Exception:
+                if not limited:
+                    application.db.execute("UPDATE engine_runs SET state='blocked',error_code='ENGINE_WORKER_ISOLATION_REQUIRED' WHERE id=? AND state='queued'",(args.engine_job,))
+                print(json.dumps({'ok':False,'error':'Consulte o estado da conciliação.'},ensure_ascii=False))
+            return
         if args.fiscal_job:
             try:
                 result=application.dispatch('fiscal.reprocess' if args.fiscal_reprocess else 'fiscal.run',{'id':args.fiscal_job})

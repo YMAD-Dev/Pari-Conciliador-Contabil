@@ -22,6 +22,8 @@ O projeto é composto por:
 
 ## Funcionalidades implementadas
 
+- [Engine contábil](docs/ENGINE.md): empresa e exercícios, extração delimitada, OCR local seletivo, deduplicação com origens, correspondência com partidas múltiplas, conferência documental e saldos, resultados persistentes e relatório auditável. Usa evidências disponíveis; coleta remota unificada e fechamento operacional completo continuam no roadmap.
+
 - Modelos canônicos com valores monetários em centavos inteiros e proveniência explícita.
 - Validação inicial de partidas simples e compostas e de saldos bancários.
 - Contratos de conectores, controle de permissões e validação de respostas de elegibilidade.

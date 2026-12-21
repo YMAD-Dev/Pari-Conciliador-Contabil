@@ -23,6 +23,7 @@ from .output_repositories import OutputRepositoryService
 from .repository_index import RepositoryIndex
 from .packages import PackageError
 from .fiscal import FiscalService
+from .reconciliation_service import ReconciliationService
 
 
 class AppError(ValueError):
@@ -157,6 +158,7 @@ class LocalApplication:
         self.outputs = OutputRepositoryService(self.repositories)
         self.repository_index = RepositoryIndex(self.repositories)
         self.fiscal = FiscalService(self.db,self.directory.parent,company=self.fiscal_company,audit=self.audit,transport=host_transport)
+        self.engine = ReconciliationService(self.db,self.directory.parent,company=self.fiscal_company,audit=self.audit)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
@@ -551,6 +553,13 @@ class LocalApplication:
         return self.bootstrap()
 
     def dispatch(self, operation: str, payload: dict) -> dict:
+        if operation.startswith('engine.'):
+            methods={'engine.queue':self.engine.queue,'engine.run':self.engine.run,'engine.snapshot':self.engine.snapshot,
+                     'engine.ingest':self.engine.ingest,'engine.report':self.engine.report,'engine.report.file':self.engine.report_file}
+            if operation not in methods:raise AppError('Operação contábil indisponível.')
+            try:return methods[operation](payload)
+            except (ValueError,ConnectorError,TypeError,KeyError):
+                raise AppError('Confira a empresa ativa, os anos e as evidências. O resultado anterior foi preservado.') from None
         if operation.startswith('fiscal.'):
             try:
                 if operation=='fiscal.company':

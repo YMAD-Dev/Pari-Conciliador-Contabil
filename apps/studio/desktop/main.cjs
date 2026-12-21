@@ -9,6 +9,7 @@ const { EngineBridge } = require('./bridge.cjs');
 const { EligibilityHost } = require('./eligibility.cjs');
 const { Microsoft365Repositories } = require('./microsoft365-repositories.cjs');
 const { FiscalHost } = require('./fiscal.cjs');
+const { importEvidence, exportReport } = require('./accounting.cjs');
 
 app.setName('Pari');
 const developmentArgument = name => !app.isPackaged ? process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) : undefined;
@@ -50,6 +51,10 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
+  if(['engine.queue','engine.snapshot'].includes(operation))return engine.request(operation,payload);
+  if(operation==='engine.start' && keysMatch(payload,['id']))return engine.startFiscalJob(payload.id,false,true);
+  if(operation==='engine.input.select' && keysMatch(payload,['source_instance_id','company_code']))return importEvidence({engine,directory:dataDirectory,dialog,window:mainWindow,scope:payload});
+  if(operation==='engine.report.export' && keysMatch(payload,['source_instance_id','company_code','id']))return exportReport({engine,directory:dataDirectory,dialog,window:mainWindow,payload});
   if(operation==='fiscal.document.export') {
     if(!keysMatch(payload,['source_instance_id','company_code','document_id']))throw new Error('Selecione um documento fiscal.');
     const metadata=await engine.request('fiscal.document.file',payload);

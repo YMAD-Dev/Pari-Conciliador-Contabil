@@ -7,6 +7,7 @@ import Settings from './Settings';
 import Onboarding from './Onboarding';
 import Repositories from './Repositories';
 import Fiscal from './Fiscal';
+import Reconciliations from './Reconciliations';
 import { Button } from './components';
 import { request, type Snapshot } from './types';
 
@@ -76,7 +77,7 @@ export default function App() {
     <div className="main-column"><header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir navegação" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={21} /></button><div className="breadcrumb"><span>Seu espaço</span><span>/</span><strong>{activeLabel}</strong></div><div className="topbar-context">{snapshot.dashboard.synthetic && <span className="pill demo-pill">Demonstração</span>}<span className="local-label"><Database size={14} />Neste computador</span><span className="header-avatar" aria-label={`Espaço ${snapshot.preferences.workspace_name}`}>{snapshot.preferences.workspace_name.slice(0, 1).toLocaleUpperCase('pt-BR')}<Check size={9} /></span></div></header>
       <main ref={content} id="conteudo" className="workspace-content" tabIndex={-1} aria-busy={busy}>
         {page === 'overview' && <Dashboard {...props} navigate={navigate} />}
-        {page === 'reconciliations' && <Dashboard {...props} navigate={navigate} full />}
+        {page === 'reconciliations' && <Reconciliations {...props} />}
         {page === 'connectors' && <Connectors {...props} />}
         {page === 'documents' && <Repositories {...props} />}
         {page === 'fiscal' && <Fiscal {...props} />}

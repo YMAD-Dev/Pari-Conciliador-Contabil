@@ -1175,6 +1175,184 @@
         "accounting_status",
         "delivery_status"
       ]
+    },
+    "ReconciliationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_instance_id": {
+          "type": "string"
+        },
+        "company_code": {
+          "type": "string"
+        },
+        "years": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "bank_accounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "source_instance_id",
+        "company_code",
+        "years",
+        "bank_accounts"
+      ]
+    },
+    "ExtractedFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "company_tax_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "external_id": {
+          "type": "string"
+        },
+        "occurred_on": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accrual_period": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bank_account": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "amount_minor": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "payload_json": {
+          "type": "string"
+        },
+        "parser_version": {
+          "type": "string"
+        },
+        "identity_state": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provenance"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "company_tax_id",
+        "kind",
+        "external_id",
+        "occurred_on",
+        "accrual_period",
+        "bank_account",
+        "amount_minor",
+        "reference",
+        "payload_json",
+        "parser_version",
+        "identity_state",
+        "provenance"
+      ]
+    },
+    "ReconciliationFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "bank_account": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "period": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id",
+        "status",
+        "bank_account",
+        "period",
+        "fact_ids",
+        "message"
+      ]
     }
   },
   "oneOf": [
@@ -1264,6 +1442,15 @@
     },
     {
       "$ref": "#/$defs/ExportPackage"
+    },
+    {
+      "$ref": "#/$defs/ReconciliationRequest"
+    },
+    {
+      "$ref": "#/$defs/ExtractedFact"
+    },
+    {
+      "$ref": "#/$defs/ReconciliationFinding"
     }
   ]
 }
