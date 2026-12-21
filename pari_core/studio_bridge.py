@@ -22,10 +22,16 @@ class StdioAuthorizedJsonTransport:
         self.stdout = stdout if stdout is not None else sys.stdout.buffer
 
     def repository_call(self,payload):
+        return self._private_call('microsoft365.repository',payload)
+
+    def fiscal_call(self,payload):
+        return self._private_call('fiscal.collect',payload)
+
+    def _private_call(self, operation, payload):
         with self.lock:
             self.sequence+=1
             request_id=self.sequence
-            encoded=json.dumps({'type':'host_request','request_id':request_id,'operation':'microsoft365.repository','payload':payload},ensure_ascii=False).encode('utf-8')
+            encoded=json.dumps({'type':'host_request','request_id':request_id,'operation':operation,'payload':payload},ensure_ascii=False).encode('utf-8')
             if len(encoded)>64*1024:raise ConnectorError(code='HOST_REQUEST_TOO_LARGE')
             self.stdout.write(encoded+b'\n');self.stdout.flush()
             raw=self.stdin.readline(MAX_MESSAGE+1)
@@ -85,16 +91,28 @@ class StdioAuthorizedJsonTransport:
 
 
 def main():
+    if '--fiscal-secret-request' in sys.argv:
+        from .fiscal_secrets import main as secret_main
+        secret_main()
+        return
     parser = argparse.ArgumentParser(description="Processo local do Pari Studio")
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument('--repository-job',help='Executar uma única preparação já registrada na fila local.')
     parser.add_argument('--output-job',action='store_true',help='A tarefa indicada pertence à fila de saída.')
     parser.add_argument('--index-job',action='store_true',help='A tarefa indicada atualiza o índice de metadados.')
+    parser.add_argument('--fiscal-job',help='Executar uma consulta fiscal já autorizada e registrada.')
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     application = LocalApplication(args.data_dir, host_transport=StdioAuthorizedJsonTransport())
     try:
+        if args.fiscal_job:
+            try:
+                result=application.dispatch('fiscal.run',{'id':args.fiscal_job})
+                print(json.dumps({'ok':True,'data':result},ensure_ascii=False))
+            except Exception:
+                print(json.dumps({'ok':False,'error':'Consulte o estado da fila fiscal.'},ensure_ascii=False))
+            return
         if args.repository_job:
             try:
                 result=application.dispatch('repository.index.run' if args.index_job else 'repository.output.run' if args.output_job else 'repository.job.run',{'id':args.repository_job})

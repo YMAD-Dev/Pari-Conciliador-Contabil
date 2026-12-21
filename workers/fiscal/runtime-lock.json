@@ -1,0 +1,9 @@
+{
+  "php_version": "8.4.29",
+  "php_sha256": "ed349675f2a8d34dd19867285465ee594e24157c4969c1fe7538366892f0eaa6",
+  "php_url": "https://downloads.php.net/~windows/releases/php-8.4.29-nts-Win32-vs17-x64.zip",
+  "composer_sha256": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de",
+  "composer_url": "https://getcomposer.org/download/2.11.4/composer.phar",
+  "ca_url": "https://curl.se/ca/cacert.pem",
+  "ca_sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
+}

@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import sqlite3
 from uuid import uuid4
 
@@ -21,6 +22,7 @@ from .repositories import RepositoryService
 from .output_repositories import OutputRepositoryService
 from .repository_index import RepositoryIndex
 from .packages import PackageError
+from .fiscal import FiscalService
 
 
 class AppError(ValueError):
@@ -154,10 +156,19 @@ class LocalApplication:
         self.repositories = RepositoryService(self.db,self.directory.parent,eligible=self._repository_company_eligible,audit=self.audit,transport=host_transport)
         self.outputs = OutputRepositoryService(self.repositories)
         self.repository_index = RepositoryIndex(self.repositories)
+        self.fiscal = FiscalService(self.db,self.directory.parent,company=self.fiscal_company,audit=self.audit,transport=host_transport)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
         self.db.close()
+
+    def fiscal_company(self, instance_id, company_code):
+        if not self._repository_company_eligible(instance_id,company_code):
+            raise ConnectorError(code='CURRENT_COMPANY_ELIGIBILITY_REQUIRED')
+        company = next(c for c in self.source_context.companies(instance_id) if c['external_id']==company_code)
+        if not re.fullmatch(r'\d{14}',company['tax_id']):
+            raise ConnectorError(code='FISCAL_CNPJ_REQUIRED')
+        return {'source_instance_id':instance_id,'company_code':company_code,'tax_id':company['tax_id'],'name':company['name']}
 
     def _repository_company_eligible(self, instance_id, company_code):
         instance=next((i for i in self.instances() if i['id']==instance_id),None)
@@ -540,6 +551,21 @@ class LocalApplication:
         return self.bootstrap()
 
     def dispatch(self, operation: str, payload: dict) -> dict:
+        if operation.startswith('fiscal.'):
+            try:
+                if operation=='fiscal.company':
+                    exact_keys(payload,{'source_instance_id','company_code'})
+                    return self.fiscal_company(payload['source_instance_id'],payload['company_code'])
+                methods={'fiscal.queue':self.fiscal.enqueue,'fiscal.snapshot':self.fiscal.snapshot,'fiscal.run':self.fiscal.run,'fiscal.document.file':self.fiscal.document_file,'fiscal.cursor.adopt':self.fiscal.adopt_server_cursor}
+                if operation not in methods: raise AppError('Operação fiscal indisponível.')
+                return methods[operation](payload)
+            except ConnectorError as error:
+                messages={'CURRENT_COMPANY_ELIGIBILITY_REQUIRED':'Atualize a atividade da empresa antes de consultar documentos fiscais.',
+                          'FISCAL_CNPJ_REQUIRED':'Esta integração NF-e atende empresas com CNPJ e certificado A1. O provedor de CPF ainda não está disponível.',
+                          'FISCAL_COOLDOWN_ACTIVE':'Aguarde o intervalo de consulta informado pela SEFAZ. O resultado anterior foi preservado.',
+                          'FISCAL_PERIOD_INVALID':'Escolha um período de até um ano, encerrado até hoje.',
+                          'FISCAL_AUTHORIZATION_REQUIRED':'Confirme a autorização de consulta desta empresa.'}
+                raise AppError(messages.get(error.code,'Não foi possível concluir a operação fiscal. Confira a empresa, o certificado e o estado da consulta.')) from None
         if operation in {'repository.mapping.list','repository.mapping.save','repository.index.queue','repository.index.jobs','repository.index.resources','repository.index.run','repository.index.resume'}:
             return self.repository_operation(operation,payload)
         if operation=='repository.cloud.register':return self.repository_operation(operation,payload)

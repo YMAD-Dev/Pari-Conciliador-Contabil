@@ -6,12 +6,13 @@ import Vault from './Vault';
 import Settings from './Settings';
 import Onboarding from './Onboarding';
 import Repositories from './Repositories';
+import Fiscal from './Fiscal';
 import { Button } from './components';
 import { request, type Snapshot } from './types';
 
-type Page = 'overview' | 'reconciliations' | 'connectors' | 'documents' | 'vault' | 'settings';
+type Page = 'overview' | 'reconciliations' | 'connectors' | 'documents' | 'fiscal' | 'vault' | 'settings';
 const navigation = [{ id: 'overview', label: 'Visão geral', icon: House }, { id: 'reconciliations', label: 'Conciliações', icon: Workflow },
-  { id: 'connectors', label: 'Integrações', icon: PlugZap }, { id: 'documents', label: 'Documentos', icon: FolderOpen }, { id: 'vault', label: 'Cofre de credenciais', icon: KeyRound }, { id: 'settings', label: 'Configurações', icon: Settings2 }] as const;
+  { id: 'connectors', label: 'Integrações', icon: PlugZap }, { id: 'documents', label: 'Documentos', icon: FolderOpen }, { id: 'fiscal', label: 'Documentos fiscais', icon: Database }, { id: 'vault', label: 'Cofre de credenciais', icon: KeyRound }, { id: 'settings', label: 'Configurações', icon: Settings2 }] as const;
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -78,6 +79,7 @@ export default function App() {
         {page === 'reconciliations' && <Dashboard {...props} navigate={navigate} full />}
         {page === 'connectors' && <Connectors {...props} />}
         {page === 'documents' && <Repositories {...props} />}
+        {page === 'fiscal' && <Fiscal {...props} />}
         {page === 'vault' && <Vault {...props} />}
         {page === 'settings' && <Settings key={snapshot.preferences.revision} {...props} />}
       </main>

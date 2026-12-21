@@ -91,3 +91,10 @@ desktop.ini
 
 # Local project automation metadata
 .nox/
+
+# Optional fiscal worker and private operational data
+vendor/
+FiscalIncoming/
+FiscalCertificates/
+FiscalDocuments/
+fiscal-certificates.json

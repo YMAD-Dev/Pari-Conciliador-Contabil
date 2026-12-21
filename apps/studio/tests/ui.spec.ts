@@ -25,6 +25,8 @@ const windowMocks = `(() => {
     dashboard:prefs.demo_loaded?demo:{synthetic:false,companies:[],transactions:[],reconciliations:[],opening_minor:null,closing_minor:null},
     native:{version:'0.1.0',vault_available:true,platform:'win32',storage:'Neste computador',packaged:false}});
   window.pari={invoke:async(op,p={})=>{ try {
+    if(op==='fiscal.status')return {ok:true,data:{runtime_available:true,bindings:[]}};
+    if(op==='fiscal.snapshot')return {ok:true,data:{jobs:[],documents:[{id:p.before_nsu?'older-document':'newer-document',kind:'summary',issued_on:new Date().toISOString().slice(0,10),total_minor:p.before_nsu?9007199254740991:12345,fiscal_key:(p.before_nsu?'4':'3').repeat(44),sha256:'d'.repeat(64),identity_state:'authenticated-distribution'}],cursor:null,period_complete:false,next_cursor:p.before_nsu?null:'000000000000200'}};
     if(op==='microsoft365.list')return {ok:true,data:{connections:cloudConnections.map(c=>({...c}))}};
     if(op==='microsoft365.create'){cloudConnections.push({id:'cloud-test',label:p.label,provider:p.provider,access_mode:p.access_mode,bound:false,status:'disconnected',message:'Entre na conta.'});return {ok:true,data:{id:'cloud-test'}};}
     if(op==='microsoft365.connect'){cloudConnections[0].status='connected';cloudConnections[0].message='Conta autorizada.';return {ok:true,data:{status:'connected'}};}
@@ -198,6 +200,41 @@ test('pasta usa seleção nativa e só prepara documentos para empresa ativa', a
   await page.screenshot({ path: 'test-results/documents-desktop.png', fullPage: true });
   await page.clock.fastForward(901000);
   await expect(page.getByRole('button', { name: 'Preparar relatorio.pdf' })).toBeDisabled();
+});
+
+test('fiscal exige empresa ativa e permite mapear planilha protegida sem declarar cobertura completa',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();
+  await page.getByRole('button',{name:'Continuar'}).click();
+  await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.getByRole('button',{name:'Conectar fonte'}).click();
+  await page.getByRole('tab',{name:/Catálogo/}).click();
+  await page.getByRole('article').filter({hasText:'Alterdata PostgreSQL'}).getByRole('button',{name:'Adicionar'}).click();
+  const connection=page.getByRole('dialog');
+  await connection.getByLabel('Servidor ou IP').fill('192.0.2.10');
+  await connection.getByLabel('Usuário').fill('DEMO_READER');
+  await connection.getByLabel('Senha').fill('synthetic-password');
+  await connection.getByRole('button',{name:'Conectar e localizar bancos'}).click();
+  await page.getByRole('button',{name:'Documentos fiscais',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Vincular certificado A1'})).toBeDisabled();
+  await page.getByRole('button',{name:'Atualizar empresas ativas'}).click();
+  await page.getByLabel('Empresa da consulta fiscal').selectOption('42');
+  await expect(page.getByRole('cell',{name:'3'.repeat(44),exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Próxima página de documentos',exact:true}).click();
+  await expect(page.getByRole('cell',{name:'4'.repeat(44),exact:true})).toBeVisible();
+  await expect(page.getByRole('cell',{name:/90\.071\.992\.547\.409,91/})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Próxima página de documentos',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Página anterior de documentos',exact:true}).click();
+  await expect(page.getByRole('cell',{name:'3'.repeat(44),exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Consultar próximo lote'})).toBeDisabled();
+  await expect(page.getByText(/Cobertura do período: ainda não comprovada/)).toBeVisible();
+  await page.getByRole('button',{name:'Vincular certificado A1'}).click();
+  await page.getByRole('checkbox',{name:'Buscar a senha do certificado em uma planilha'}).check();
+  await expect(page.getByLabel('Senha de abertura da planilha (se houver)')).toHaveAttribute('type','password');
+  await expectAccessible(page);
+  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.screenshot({path:'test-results/fiscal-desktop.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await expectAccessible(page);
 });
 
 test('configura Microsoft 365 com IDs públicos e escolhe a pasta sem informar IDs do Graph',async({page})=>{

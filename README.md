@@ -34,6 +34,7 @@ O projeto é composto por:
 - [Google Drive para computador](docs/GOOGLE_DRIVE.md), usando pastas disponíveis no Windows, com recibo local separado do estado de sincronização na nuvem.
 - [OneDrive e SharePoint por Microsoft Graph](docs/MICROSOFT_365.md), com autenticação própria, seleção de biblioteca/pasta, índice de metadados, uploads retomáveis e recibos verificados.
 - Vínculos de pastas com empresas, atualização manual do índice e fila de saída para pacotes com manifesto, validações e revisão explícita.
+- [Aquisição fiscal NF-e](docs/FISCAL.md): certificados A1 e senhas no Cofre, provedor de planilha protegida, worker NFePHP separado, fila por CNPJ/NSU, gestão de resumos/XMLs/eventos e exportação. Cobertura fiscal e assinatura permanecem explicitamente pendentes de validação.
 
 O registro de conectores ainda não instala nem executa plugins de terceiros. Nenhum fornecedor deve ser considerado suportado antes da implementação e homologação do respectivo conector.
 
@@ -44,6 +45,8 @@ A imagem acima mostra o painel desktop. O projeto também contém uma jornada re
 ![Central de conectores do Pari em viewport móvel](docs/images/pari-connectors-mobile.png)
 
 As duas capturas usam exclusivamente conteúdo sintético.
+
+A [tela de documentos fiscais e seu passo a passo](docs/FISCAL.md) também incluem uma captura do pacote portátil com dados sintéticos.
 
 ## Instalação para desenvolvimento
 

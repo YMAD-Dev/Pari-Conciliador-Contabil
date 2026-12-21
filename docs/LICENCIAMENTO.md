@@ -1,5 +1,9 @@
 # Licenciamento e distribuição — ADR 005
 
+## Módulo fiscal
+
+O worker original usa Apache-2.0 e depende de NFePHP pelo protocolo de um processo separado. Para as bibliotecas NFePHP com licenciamento alternativo declarado, a distribuição adota MIT e preserva os textos originais em vendor. As transitivas e respectivas licenças constam do composer.lock. O runtime PHP inclui seus avisos e licença próprios. O pacote Python fiscal usa msoffcrypto-tool (MIT), openpyxl (MIT), defusedxml (PSF) e cryptography (Apache-2.0/BSD); seus avisos são mantidos no ambiente de distribuição. Consulte o guia fiscal para as versões e os testes exigidos.
+
 Direção adotada para o código original desta fundação: Apache-2.0, com texto em `LICENSE`. A escolha atende à intenção de núcleo aberto e distribuição independente de conectores. Não determina a licença de código que terceiros ainda não forneceram, de contratos privados ou de assets externos.
 
 A definição de obras derivadas da licença distingue obras separáveis e ligações a interfaces; direitos de uso e redistribuição continuam sujeitos às condições do texto. Por isso, manter SDK e protocolos públicos como fronteira clara favorece conectores distribuídos separadamente. Isso não dispensa verificar a licença de cada dependência e a autorização do titular de APIs/código privado. [Texto oficial Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), [FAQ da fundação](https://www.apache.org/foundation/license-faq).

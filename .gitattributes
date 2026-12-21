@@ -4,3 +4,5 @@
 *.md text eol=lf
 *.png binary
 *.ttf binary
+# Avisos de terceiros preservam os espaços do texto original.
+workers/fiscal/PYTHON_NOTICES.txt -whitespace

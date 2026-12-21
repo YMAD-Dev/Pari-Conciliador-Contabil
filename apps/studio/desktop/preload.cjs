@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const allowed = new Set([
+  'fiscal.status','fiscal.certificate.select','fiscal.certificate.revoke','fiscal.snapshot','fiscal.queue','fiscal.start','fiscal.document.export','fiscal.cursor.adopt',
   'app.snapshot', 'setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
   'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test',
   'source.profile.import-file', 'source.directory', 'source.companies', 'source.context', 'source.summary',

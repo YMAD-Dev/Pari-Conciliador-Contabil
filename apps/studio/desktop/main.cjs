@@ -8,6 +8,7 @@ const { NiboHostTransport } = require('./nibo-transport.cjs');
 const { EngineBridge } = require('./bridge.cjs');
 const { EligibilityHost } = require('./eligibility.cjs');
 const { Microsoft365Repositories } = require('./microsoft365-repositories.cjs');
+const { FiscalHost } = require('./fiscal.cjs');
 
 app.setName('Pari');
 const developmentArgument = name => !app.isPackaged ? process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) : undefined;
@@ -20,6 +21,7 @@ app.setAppUserModelId('org.pari.studio');
 if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'WidgetLayering');
 
 const backendOperations = new Set(['setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
+  'fiscal.queue','fiscal.snapshot','fiscal.cursor.adopt',
   'source.companies', 'source.context', 'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test',
   'repository.list','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.job.retry',
   'repository.output.packages','repository.output.review','repository.output.queue','repository.output.jobs','repository.output.retry',
@@ -30,6 +32,8 @@ let mainWindow;
 let niboMcp;
 let eligibilityHost;
 let microsoft365;
+let fiscal;
+let quitting = false;
 let queue = Promise.resolve();
 
 function keysMatch(value, expected) {
@@ -46,6 +50,56 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
+  if(operation==='fiscal.document.export') {
+    if(!keysMatch(payload,['source_instance_id','company_code','document_id']))throw new Error('Selecione um documento fiscal.');
+    const metadata=await engine.request('fiscal.document.file',payload);
+    if(!/^[a-f0-9]{64}$/.test(metadata.sha256)||!Number.isSafeInteger(metadata.size)||metadata.size>2*1024*1024)throw new Error('Documento fiscal inválido.');
+    const source=path.join(dataDirectory,'FiscalDocuments',metadata.sha256+'.xml');
+    const stat=await fs.lstat(source);if(!stat.isFile()||stat.isSymbolicLink()||stat.size!==metadata.size)throw new Error('O arquivo fiscal mudou. Preserve o armazenamento local para revisão.');
+    const content=await fs.readFile(source);
+    if(require('node:crypto').createHash('sha256').update(content).digest('hex')!==metadata.sha256)throw new Error('A integridade do arquivo fiscal não foi confirmada.');
+    const selected=await dialog.showSaveDialog(mainWindow,{title:'Exportar cópia do XML fiscal',defaultPath:'documento-'+metadata.sha256.slice(0,12)+'.xml',filters:[{name:'XML fiscal',extensions:['xml']}]});
+    if(selected.canceled||!selected.filePath)return {canceled:true};
+    await engine.request('fiscal.document.file',payload);
+    await fs.writeFile(selected.filePath,content,{flag:'wx'}).catch(()=>{throw new Error('Escolha um nome novo para exportar. O Pari preserva os arquivos existentes.');});
+    return {exported:true,sha256:metadata.sha256};
+  }
+  if(operation==='fiscal.queue') {
+    const status=await fiscal.status();
+    if(!status.bindings.some(b=>b.source_instance_id===payload.source_instance_id&&b.company_code===payload.company_code&&b.available))throw new Error('Vincule um certificado válido antes de consultar.');
+    return engine.request(operation,payload);
+  }
+  if(operation==='fiscal.status' && keysMatch(payload,[]))return fiscal.status();
+  if(operation==='fiscal.certificate.revoke' && keysMatch(payload,['id']))return fiscal.revoke(payload.id);
+  if(operation==='fiscal.start' && keysMatch(payload,['id']))return engine.startFiscalJob(payload.id);
+  if(operation==='fiscal.certificate.select') {
+    try {
+      if(!keysMatch(payload,['source_instance_id','company_code','uf','password','use_workbook','workbook_password','sheet','identity_column','password_column']))throw new Error('FISCAL_REQUEST_INVALID');
+      const scope={source_instance_id:payload.source_instance_id,company_code:payload.company_code};
+      const company=await engine.request('fiscal.company',scope);
+      const selected=await dialog.showOpenDialog(mainWindow,{title:'Selecionar certificado A1 da empresa',properties:['openFile'],filters:[{name:'Certificado A1',extensions:['pfx','p12']}]});
+      if(selected.canceled||selected.filePaths.length!==1)return {canceled:true};
+      let workbook=null;
+      if(payload.use_workbook) {
+        const selection=await dialog.showOpenDialog(mainWindow,{title:'Selecionar planilha de senhas autorizada',properties:['openFile'],filters:[{name:'Planilha Excel',extensions:['xlsx']}]});
+        if(selection.canceled||selection.filePaths.length!==1)return {canceled:true};
+        workbook=selection.filePaths[0];
+      }
+      const current=await engine.request('fiscal.company',scope);
+      if(current.tax_id!==company.tax_id)throw new Error('CERTIFICATE_COMPANY_MISMATCH');
+      return await fiscal.bind(current,payload,selected.filePaths[0],workbook);
+    }catch(error){
+      const messages={CERTIFICATE_OPEN_FAILED:'Não foi possível abrir o certificado. Confira a senha e o formato A1.',
+        CERTIFICATE_COMPANY_MISMATCH:'O CNPJ do certificado não corresponde à empresa selecionada.',
+        CERTIFICATE_OUTSIDE_VALIDITY:'O certificado está vencido ou ainda não está válido.',
+        PASSWORD_WORKBOOK_UNIQUE_MATCH_REQUIRED:'A planilha precisa conter exatamente uma linha para o CNPJ selecionado.',
+        PASSWORD_WORKBOOK_COLUMNS_REQUIRED:'Confira os nomes das colunas de CNPJ e senha na primeira linha da planilha.',
+        PASSWORD_WORKBOOK_OPEN_FAILED:'Não foi possível abrir a planilha. Confira a senha de abertura e o formato Excel.',
+        WORKBOOK_PASSWORD_REQUIRED:'Informe a senha de abertura da planilha protegida.',
+        FISCAL_RUNTIME_REQUIRED:'O worker fiscal não está instalado. Abra um pacote com o módulo fiscal.'};
+      throw new Error(messages[error?.message]||'Não foi possível vincular o certificado. Confira a atividade da empresa, o certificado e a planilha selecionada.');
+    }
+  }
   if(operation.startsWith('microsoft365.')) {
     try {
       if(operation==='microsoft365.list' && keysMatch(payload,[]))return await microsoft365.list();
@@ -203,9 +257,16 @@ app.whenReady().then(async () => {
   niboMcp = new NiboMcp({ vault, openExternal: url => shell.openExternal(url) });
   const niboTransport = new NiboHostTransport({ vault });
   microsoft365 = new Microsoft365Repositories({directory:dataDirectory,vault,openExternal:url=>shell.openExternal(url)});
+  const fiscalSource=path.resolve(__dirname,'../../..');
+  fiscal=new FiscalHost({directory:dataDirectory,vault,
+    php:app.isPackaged?path.join(process.resourcesPath,'fiscal','php','php.exe'):process.env.PARI_FISCAL_PHP||path.join(fiscalSource,'private-runtime','php','php.exe'),
+    worker:app.isPackaged?path.join(process.resourcesPath,'fiscal','worker','worker.php'):path.join(fiscalSource,'workers','fiscal','worker.php'),
+    secretExecutable:app.isPackaged?path.join(process.resourcesPath,'engine','pari-engine.exe'):developmentArgument('engine-python')||'python',
+    secretArgs:app.isPackaged?[]:['-m','pari_core.studio_bridge'],secretCwd:app.isPackaged?process.resourcesPath:fiscalSource});
   engine = new EngineBridge({
     app, dataDirectory: path.join(dataDirectory, 'Database'), pythonPath: developmentArgument('engine-python'),
     hostRequestHandler: async (operation, payload) => {
+      if(operation==='fiscal.collect')return fiscal.collect(payload);
       if(operation==='microsoft365.repository')return microsoft365.repository(payload);
       if (operation !== 'nibo.schedules.get'
           || !keysMatch(payload, ['instanceId', 'credentialId', 'query', 'timeoutSeconds', 'maxResponseBytes'])) {
@@ -227,6 +288,7 @@ app.whenReady().then(async () => {
     backgroundColor: '#F4F6F9', show: !process.argv.includes('--hidden'), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false,
       sandbox: true, webSecurity: true, spellcheck: false, session: isolatedSession } });
+  mainWindow.on('close',()=>{quitting=true;});
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => { if (url !== allowedUrl) event.preventDefault(); });
   mainWindow.webContents.on('will-attach-webview', event => event.preventDefault());
@@ -246,9 +308,10 @@ app.whenReady().then(async () => {
   });
   await mainWindow.loadFile(entry);
 }).catch(() => {
+  if(quitting)return;
   dialog.showErrorBox('Pari', 'Não foi possível iniciar o aplicativo. Confira os arquivos da instalação e as permissões da pasta local.');
   app.quit();
 });
 
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { microsoft365?.close(); engine?.close(); });
+app.on('before-quit', () => { quitting=true; microsoft365?.close(); engine?.close(); });

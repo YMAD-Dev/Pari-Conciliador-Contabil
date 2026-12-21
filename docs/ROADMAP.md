@@ -23,6 +23,8 @@ Implementação da Sprint 03: o Studio permite configurar pastas locais/de rede 
 
 ## Critérios obrigatórios do produto
 
+Implementação da Sprint 04: contratos de certificado e senha, leitura de planilha protegida com senha conhecida, worker NFePHP separado e versionado, seleção gráfica de A1, consulta de lotes NF-e autorizados, fila persistente por CNPJ/NSU, gestão e exportação de documentos. A disponibilidade real depende de certificado, elegibilidade, rede e serviço da implantação. Não inclui CT-e/NFS-e, emissão, manifestação ou comprovação de completude mensal. Veja [aquisição fiscal](FISCAL.md).
+
 | ID | Critério | Situação da primeira entrega |
 | --- | --- | --- |
 | A01 | Core sem fornecedores privados | Fundação executável; teste e instalação isolada |

@@ -96,6 +96,23 @@ class EngineBridge {
     return { started: true };
   }
 
+  async startFiscalJob(id) {
+    if(!/^[a-f0-9-]{36}$/.test(id)||this.workers.size>=2)throw new Error('Aguarde a conclusão das tarefas em andamento.');
+    if(this.workers.has(id))return {started:true};
+    const options=this.workerOptions;
+    const child=spawn(options.executable,[...options.args,'--fiscal-job',id],{cwd:options.cwd,env:options.env,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
+    child.stderr.on('data',()=>{});
+    const timer=setTimeout(()=>child.kill(),95000);
+    let bytes=0;
+    child.stdout.on('data',chunk=>{bytes+=chunk.length;if(bytes>65536)child.kill();});
+    const lines=readline.createInterface({input:child.stdout});
+    lines.on('line',line=>{try{const message=JSON.parse(line);if(message?.type==='host_request')void this.handleHostRequest(message,child);}catch{child.kill();}});
+    const finish=()=>{clearTimeout(timer);if(this.workers.get(id)===child)this.workers.delete(id);};
+    child.once('error',finish);child.once('close',finish);this.workers.set(id,child);
+    await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',()=>reject(new Error('Não foi possível iniciar a consulta fiscal.')));});
+    return {started:true};
+  }
+
   fail() {
     this.failed = true;
     for (const item of this.pending.values()) {

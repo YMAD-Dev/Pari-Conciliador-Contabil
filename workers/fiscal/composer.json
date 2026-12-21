@@ -1,0 +1,13 @@
+{
+  "name": "pari/fiscal-worker",
+  "description": "Worker opcional de consulta fiscal do Pari",
+  "license": "Apache-2.0",
+  "require": {
+    "php": "~8.4.0",
+    "nfephp-org/sped-nfe": "5.2.14"
+  },
+  "config": {
+    "allow-plugins": false,
+    "sort-packages": true
+  }
+}
