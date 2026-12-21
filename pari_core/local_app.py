@@ -18,6 +18,9 @@ from pari_sdk.discovery.postgres import DiscoveryError
 from .postgres import PostgresConnectionConfig, PostgresConnectionError
 from .source_context import SourceContextService, SourceContextError
 from .repositories import RepositoryService
+from .output_repositories import OutputRepositoryService
+from .repository_index import RepositoryIndex
+from .packages import PackageError
 
 
 class AppError(ValueError):
@@ -148,7 +151,9 @@ class LocalApplication:
         """)
         self.discovery_store = DiscoveryContextStore(self.db)
         self.source_context = SourceContextService(self.db)
-        self.repositories = RepositoryService(self.db,self.directory.parent,eligible=self._repository_company_eligible,audit=self.audit)
+        self.repositories = RepositoryService(self.db,self.directory.parent,eligible=self._repository_company_eligible,audit=self.audit,transport=host_transport)
+        self.outputs = OutputRepositoryService(self.repositories)
+        self.repository_index = RepositoryIndex(self.repositories)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
@@ -165,21 +170,35 @@ class LocalApplication:
 
     def repository_operation(self,operation,payload):
         methods={'repository.list':self.repositories.list_repositories,'repository.create':self.repositories.create,
+                 'repository.cloud.register':self.repositories.register_cloud,
                  'repository.browse':self.repositories.browse,'repository.document.queue':self.repositories.enqueue,
                  'repository.queue.list':self.repositories.jobs,'repository.documents':self.repositories.documents,
                  'repository.job.run':self.repositories.run,'repository.job.retry':self.repositories.retry}
+        methods.update({'repository.output.import':self.outputs.import_package,'repository.output.packages':self.outputs.packages,
+                        'repository.output.review':self.outputs.review,'repository.output.queue':self.outputs.enqueue,
+                        'repository.output.jobs':self.outputs.jobs,'repository.output.run':self.outputs.run,'repository.output.retry':self.outputs.retry})
+        methods.update({'repository.mapping.list':self.repository_index.mappings,'repository.mapping.save':self.repository_index.map_folder,
+                        'repository.index.queue':self.repository_index.enqueue,'repository.index.jobs':self.repository_index.jobs,
+                        'repository.index.resources':self.repository_index.resources,'repository.index.run':self.repository_index.run,
+                        'repository.index.resume':self.repository_index.resume})
         try:
-            if operation in {'repository.list','repository.queue.list','repository.documents'}:
+            if operation in {'repository.list','repository.queue.list','repository.documents','repository.output.packages','repository.output.jobs'}:
                 exact_keys(payload,set())
                 return methods[operation]()
             return methods[operation](payload)
         except ConnectorError as error:
             messages={'CURRENT_COMPANY_ELIGIBILITY_REQUIRED':'Confirme a atividade da empresa em Integrações antes de preparar documentos.',
                       'REPOSITORY_UNAVAILABLE':'A pasta não está disponível. Confira o acesso à rede ou selecione outra pasta.',
+                      'REPOSITORY_PRIVATE_STORAGE_BLOCKED':'Escolha uma pasta de documentos separada do armazenamento interno e do Cofre do Pari.',
                       'REPOSITORY_LISTING_CHANGED':'A pasta mudou durante a navegação. Atualize a lista para continuar.',
                       'REPOSITORY_ROOT_CHANGED':'O local da pasta mudou. Selecione a pasta novamente.',
+                      'OUTPUT_PACKAGE_COMPANY_MISMATCH':'A empresa do manifesto não corresponde à empresa selecionada. Confira o pacote antes de importar.',
+                      'MICROSOFT_SIGN_IN_REQUIRED':'Entre novamente na conta Microsoft para consultar esta pasta.',
+                      'CLOUD_PERMISSION_REQUIRED':'A Microsoft não autorizou esta pasta. Confira o consentimento e a concessão ao site.',
                       'REPOSITORY_JOB_CANNOT_RETRY':'Esta tarefa não pode ser retomada. Confira o estado e a versão do arquivo.'}
             raise AppError(messages.get(error.code,'Não foi possível concluir a operação de documentos. Confira a pasta, a empresa e o estado da tarefa.')) from None
+        except (PackageError,ValueError,KeyError,TypeError,OSError):
+            raise AppError('Não foi possível validar o pacote. Confira manifesto, arquivos, empresa e permissões de acesso.') from None
 
     def audit(self, operation: str, resource_id: str, outcome: str = "success"):
         self.db.execute("INSERT INTO audit_events VALUES(?,?,?,?,?)", (str(uuid4()), operation, resource_id, outcome, now()))
@@ -521,6 +540,11 @@ class LocalApplication:
         return self.bootstrap()
 
     def dispatch(self, operation: str, payload: dict) -> dict:
+        if operation in {'repository.mapping.list','repository.mapping.save','repository.index.queue','repository.index.jobs','repository.index.resources','repository.index.run','repository.index.resume'}:
+            return self.repository_operation(operation,payload)
+        if operation=='repository.cloud.register':return self.repository_operation(operation,payload)
+        if operation.startswith('repository.output.') and operation in {'repository.output.import','repository.output.packages','repository.output.review','repository.output.queue','repository.output.jobs','repository.output.run','repository.output.retry'}:
+            return self.repository_operation(operation,payload)
         if operation in {'repository.list','repository.create','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.job.run','repository.job.retry'}:
             return self.repository_operation(operation,payload)
         if operation == "bootstrap":

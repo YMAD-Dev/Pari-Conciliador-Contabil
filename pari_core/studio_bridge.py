@@ -21,6 +21,26 @@ class StdioAuthorizedJsonTransport:
         self.stdin = stdin if stdin is not None else sys.stdin.buffer
         self.stdout = stdout if stdout is not None else sys.stdout.buffer
 
+    def repository_call(self,payload):
+        with self.lock:
+            self.sequence+=1
+            request_id=self.sequence
+            encoded=json.dumps({'type':'host_request','request_id':request_id,'operation':'microsoft365.repository','payload':payload},ensure_ascii=False).encode('utf-8')
+            if len(encoded)>64*1024:raise ConnectorError(code='HOST_REQUEST_TOO_LARGE')
+            self.stdout.write(encoded+b'\n');self.stdout.flush()
+            raw=self.stdin.readline(MAX_MESSAGE+1)
+            if len(raw)>MAX_MESSAGE or not raw.endswith(b'\n'):raise ConnectorError(code='HOST_RESPONSE_INVALID')
+            try:response=json.loads(raw)
+            except (ValueError,UnicodeDecodeError):raise ConnectorError(code='HOST_RESPONSE_INVALID') from None
+            if (not isinstance(response,dict) or response.get('type')!='host_response' or response.get('request_id')!=request_id
+                or type(response.get('ok')) is not bool):raise ConnectorError(code='HOST_RESPONSE_INVALID')
+            if not response['ok']:
+                code=response.get('error','HOST_REQUEST_FAILED')
+                if not isinstance(code,str) or not code.isascii() or not code.replace('_','').isalnum() or len(code)>64:code='HOST_REQUEST_FAILED'
+                raise ConnectorError(code=code)
+            if not isinstance(response.get('data'),dict):raise ConnectorError(code='HOST_RESPONSE_INVALID')
+            return response['data']
+
     def get_json(self, context, *, credential, credential_header, origin, path, query,
                  timeout_seconds, max_response_bytes):
         if origin != NIBO_ORIGIN or path != NIBO_SCHEDULES_PATH or credential_header != NIBO_CREDENTIAL_HEADER:
@@ -68,6 +88,8 @@ def main():
     parser = argparse.ArgumentParser(description="Processo local do Pari Studio")
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument('--repository-job',help='Executar uma única preparação já registrada na fila local.')
+    parser.add_argument('--output-job',action='store_true',help='A tarefa indicada pertence à fila de saída.')
+    parser.add_argument('--index-job',action='store_true',help='A tarefa indicada atualiza o índice de metadados.')
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
@@ -75,7 +97,7 @@ def main():
     try:
         if args.repository_job:
             try:
-                result=application.dispatch('repository.job.run',{'id':args.repository_job})
+                result=application.dispatch('repository.index.run' if args.index_job else 'repository.output.run' if args.output_job else 'repository.job.run',{'id':args.repository_job})
                 print(json.dumps({'ok':True,'data':result},ensure_ascii=False))
             except Exception:
                 print(json.dumps({'ok':False,'error':'Não foi possível executar a preparação. Consulte a fila local.'},ensure_ascii=False))

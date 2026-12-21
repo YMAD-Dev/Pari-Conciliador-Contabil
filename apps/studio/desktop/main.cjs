@@ -7,6 +7,7 @@ const { NiboMcp } = require('./nibo-mcp.cjs');
 const { NiboHostTransport } = require('./nibo-transport.cjs');
 const { EngineBridge } = require('./bridge.cjs');
 const { EligibilityHost } = require('./eligibility.cjs');
+const { Microsoft365Repositories } = require('./microsoft365-repositories.cjs');
 
 app.setName('Pari');
 const developmentArgument = name => !app.isPackaged ? process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) : undefined;
@@ -20,12 +21,15 @@ if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features
 
 const backendOperations = new Set(['setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
   'source.companies', 'source.context', 'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test',
-  'repository.list','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.job.retry']);
+  'repository.list','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.job.retry',
+  'repository.output.packages','repository.output.review','repository.output.queue','repository.output.jobs','repository.output.retry',
+  'repository.mapping.list','repository.mapping.save','repository.index.queue','repository.index.jobs','repository.index.resources','repository.index.resume']);
 let engine;
 let vault;
 let mainWindow;
 let niboMcp;
 let eligibilityHost;
+let microsoft365;
 let queue = Promise.resolve();
 
 function keysMatch(value, expected) {
@@ -42,11 +46,54 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
+  if(operation.startsWith('microsoft365.')) {
+    try {
+      if(operation==='microsoft365.list' && keysMatch(payload,[]))return await microsoft365.list();
+      if(operation==='microsoft365.create')return await microsoft365.create(payload);
+      if(['microsoft365.connect','microsoft365.disconnect','microsoft365.roots'].includes(operation) && keysMatch(payload,['id'])){
+        if(operation==='microsoft365.connect')return await microsoft365.auth.start(await microsoft365.configuration(payload.id));
+        if(operation==='microsoft365.disconnect')return await microsoft365.disconnect(payload.id);
+        return await microsoft365.roots(payload.id);
+      }
+      if(operation==='microsoft365.folders' && keysMatch(payload,['id','drive_id','folder_id','cursor']))return await microsoft365.chooseFolders(payload.id,payload.drive_id,payload.folder_id,payload.cursor);
+      if(operation==='microsoft365.bind' && keysMatch(payload,['id','drive_id','folder_id'])){
+        const registration=await microsoft365.bind(payload.id,payload.drive_id,payload.folder_id);
+        return await engine.request('repository.cloud.register',registration);
+      }
+      throw new Error('CLOUD_INVALID_REQUEST');
+    } catch(error) {
+      const messages={MICROSOFT_SIGN_IN_REQUIRED:'Entre na conta Microsoft para autorizar o Pari.',MICROSOFT_CONFIG_INVALID:'Confira o ID do aplicativo, a organização e a finalidade da conexão.',
+        CLOUD_PERMISSION_REQUIRED:'A Microsoft não autorizou este recurso. Confira o consentimento e a concessão de acesso à biblioteca.',
+        CLOUD_SITE_INVALID:'Informe o endereço HTTPS do site do SharePoint, como https://suaorganizacao.sharepoint.com/sites/Contabilidade.',
+        MICROSOFT_ACCOUNT_CHANGED:'A conta mudou. Cadastre uma nova conexão e selecione a pasta novamente.',CLOUD_RETRY_LATER:'A Microsoft pediu para tentar novamente mais tarde. A configuração local foi preservada.'};
+      throw new Error(messages[error?.message] || 'Não foi possível concluir a conexão Microsoft 365. Confira o login, o aplicativo registrado e a pasta autorizada.');
+    }
+  }
   if (operation === 'repository.select-folder') {
-    if (!keysMatch(payload,['label']) || typeof payload.label !== 'string' || !payload.label.trim() || payload.label.length > 80) throw new Error('Informe o nome da pasta.');
+    if ((!keysMatch(payload,['label']) && !keysMatch(payload,['label','provider','access_mode'])) || typeof payload.label !== 'string' || !payload.label.trim() || payload.label.length > 80) throw new Error('Informe o nome da pasta.');
+    if (payload.provider !== undefined && (!['filesystem','smb','google-drive-desktop','onedrive-desktop','sharepoint-desktop'].includes(payload.provider) || !['input','output','both'].includes(payload.access_mode))) throw new Error('Escolha o tipo e a finalidade da pasta.');
     const selected = await dialog.showOpenDialog(mainWindow, { title: 'Selecionar pasta de documentos', properties: ['openDirectory'] });
     if (selected.canceled || selected.filePaths.length !== 1) return { canceled: true };
-    return engine.request('repository.create', { label: payload.label, root_path: selected.filePaths[0] });
+    return engine.request('repository.create', { label: payload.label, root_path: selected.filePaths[0], provider:payload.provider, access_mode:payload.access_mode });
+  }
+  if (operation === 'repository.output.select-package') {
+    if (!keysMatch(payload,['source_instance_id','company_code'])) throw new Error('Selecione a empresa do pacote.');
+    const selected = await dialog.showOpenDialog(mainWindow, { title:'Selecionar manifesto do pacote aprovado',properties:['openFile'],filters:[{name:'Manifesto JSON',extensions:['json']}] });
+    if (selected.canceled || selected.filePaths.length !== 1) return {canceled:true};
+    if (path.basename(selected.filePaths[0]) !== 'manifest.json') throw new Error('Selecione o manifest.json do pacote.');
+    return engine.request('repository.output.import',{...payload,root_path:path.dirname(selected.filePaths[0])});
+  }
+  if (operation === 'repository.output.start') {
+    if (!keysMatch(payload,['id'])) throw new Error('Selecione uma tarefa de saída.');
+    const {jobs} = await engine.request('repository.output.jobs');
+    if (!jobs.some(job => job.id === payload.id && job.state === 'queued')) throw new Error('A entrega já foi iniciada ou precisa de revisão.');
+    return engine.startRepositoryJob(payload.id,true);
+  }
+  if (operation === 'repository.index.start') {
+    if(!keysMatch(payload,['id']))throw new Error('Selecione uma tarefa de indexação.');
+    const {jobs}=await engine.request('repository.index.jobs');
+    if(!jobs.some(j=>j.id===payload.id && j.state==='queued'))throw new Error('A indexação já foi iniciada ou precisa de revisão.');
+    return engine.startRepositoryJob(payload.id,false,true);
   }
   if (operation === 'repository.queue.start') {
     if (!keysMatch(payload,['id'])) throw new Error('Selecione uma tarefa da fila.');
@@ -101,7 +148,7 @@ async function handle(operation, payload) {
     const credential = (await vault.list()).find(item => item.id === payload.credential_id && item.instance_id === instance.id && !item.revoked);
     if (!credential) throw new Error('Selecione uma credencial ativa vinculada a esta instância.');
     const provider = await eligibilityHost.read(instance.id);
-    if (credential.purpose === 'customer-eligibility-oauth' || provider?.credential_id === credential.id) throw new Error('Selecione a senha PostgreSQL desta conexao. A credencial do provedor de atividade tem outra finalidade.');
+    if ((credential.purpose && credential.purpose !== 'generic') || provider?.credential_id === credential.id) throw new Error('Selecione a senha PostgreSQL desta conexão. Essa credencial tem outra finalidade.');
     return vault.withCredential(credential.id, instance.id, password => engine.request(operation, { id: instance.id, password, ...(operation === 'source.summary' ? { company_code: payload.company_code } : {}) }));
   }
   if (backendOperations.has(operation)) {
@@ -155,9 +202,11 @@ app.whenReady().then(async () => {
   await vault.archiveRevoked().catch(() => {});
   niboMcp = new NiboMcp({ vault, openExternal: url => shell.openExternal(url) });
   const niboTransport = new NiboHostTransport({ vault });
+  microsoft365 = new Microsoft365Repositories({directory:dataDirectory,vault,openExternal:url=>shell.openExternal(url)});
   engine = new EngineBridge({
     app, dataDirectory: path.join(dataDirectory, 'Database'), pythonPath: developmentArgument('engine-python'),
     hostRequestHandler: async (operation, payload) => {
+      if(operation==='microsoft365.repository')return microsoft365.repository(payload);
       if (operation !== 'nibo.schedules.get'
           || !keysMatch(payload, ['instanceId', 'credentialId', 'query', 'timeoutSeconds', 'maxResponseBytes'])) {
         throw new Error('HOST_REQUEST_REJECTED');
@@ -202,4 +251,4 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => engine?.close());
+app.on('before-quit', () => { microsoft365?.close(); engine?.close(); });

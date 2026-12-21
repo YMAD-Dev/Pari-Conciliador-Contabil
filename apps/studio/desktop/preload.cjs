@@ -9,6 +9,12 @@ const allowed = new Set([
   'vault.store', 'vault.revoke', 'profile.export-file', 'profile.import-file', 'manifest.inspect-file',
   'repository.list','repository.browse','repository.document.queue','repository.queue.list','repository.documents',
   'repository.select-folder','repository.queue.start','repository.job.retry',
+  'repository.output.select-package','repository.output.packages','repository.output.review','repository.output.queue',
+  'repository.output.jobs','repository.output.start','repository.output.retry',
+  'repository.mapping.list','repository.mapping.save','repository.index.queue','repository.index.jobs',
+  'repository.index.resources','repository.index.resume','repository.index.start',
+  'microsoft365.list','microsoft365.create','microsoft365.connect','microsoft365.disconnect',
+  'microsoft365.roots','microsoft365.folders','microsoft365.bind',
 ]);
 
 contextBridge.exposeInMainWorld('pari', Object.freeze({

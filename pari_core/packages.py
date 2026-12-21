@@ -17,7 +17,8 @@ MAX_FILES = 1000
 REQUIRED_GATES = frozenset({"accounting", "coverage", "evidence", "duplicates"})
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 ALLOWED_SUFFIXES = {".json", ".csv", ".xml", ".pdf", ".xlsx", ".parquet", ".txt"}
-SECRET_MARKERS = (b"-----BEGIN PRIVATE KEY", b"-----BEGIN RSA PRIVATE KEY", b'"access_token"',
+SECRET_MARKERS = (b"-----BEGIN PRIVATE KEY", b"-----BEGIN RSA PRIVATE KEY", b"-----BEGIN EC PRIVATE KEY",
+                  b"-----BEGIN OPENSSH PRIVATE KEY", b"-----BEGIN ENCRYPTED PRIVATE KEY", b'"access_token"',
                   b'"refresh_token"', b'"client_secret"', b'"password"')
 MANIFEST_FIELDS = {"schema_version", "application_version", "package_id", "reconciliation_id", "company_id",
                    "fiscal_period", "revision", "created_at", "completed_at", "sources", "files", "validations",

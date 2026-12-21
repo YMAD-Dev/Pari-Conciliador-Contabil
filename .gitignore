@@ -42,6 +42,13 @@ token.json
 *.shm
 Vault/
 Database/
+CloudIncoming/
+CloudTransferHistory/
+CloudTransferDiagnostics/
+OutputPackages/
+microsoft365-repositories.json
+sprint03-live-output-plan*.json
+*.blob
 
 # Python
 __pycache__/

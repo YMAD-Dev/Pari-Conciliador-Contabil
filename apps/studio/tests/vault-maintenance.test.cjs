@@ -46,3 +46,22 @@ test('invalid history preserves the original active vault without destructive cl
   await assert.rejects(vault.archiveRevoked());
   assert.equal(await fs.readFile(vault.file, 'utf8'), before);
 });
+
+test('concurrent credential mutations preserve all references and cannot resurrect revoked caches',async t=>{
+  const {directory}=await setup(t);
+  const storage={isAsyncEncryptionAvailable:async()=>true,encryptStringAsync:async text=>Buffer.from(text),
+    decryptStringAsync:async bytes=>({result:bytes.toString(),shouldReEncrypt:false})};
+  const vault=new NativeVault(path.join(directory,'concurrency'),storage);
+  const saved=await Promise.all(Array.from({length:20},(_,i)=>vault.store({label:'Synthetic '+i,value:'synthetic-value-'+i,instance_id:'instance',purpose:'generic'})));
+  assert.equal((await vault.list()).length,20);assert.equal(new Set(saved.map(r=>r.id)).size,20);
+  const cache=await vault.store({label:'Synthetic Microsoft cache',value:'{}',instance_id:'cloud',purpose:'microsoft365-cache'});
+  await Promise.all([vault.replaceCache(cache.id,'cloud','{"cache":"updated"}'),vault.revoke(cache.id)]);
+  await assert.rejects(vault.replaceCache(cache.id,'cloud','{"cache":"resurrection"}'),/CACHE_REVOKED/);
+  assert.equal((await vault.list()).find(r=>r.id===cache.id).revoked,true);
+});
+
+test('vault refuses an oversized mutation before replacing the usable file',async t=>{
+  const {vault}=await setup(t);const before=await fs.readFile(vault.file,'utf8');
+  await assert.rejects(vault.write({schema_version:1,entries:[],oversized:'X'.repeat(2*1024*1024)}),/Cofre/);
+  assert.equal(await fs.readFile(vault.file,'utf8'),before);
+});

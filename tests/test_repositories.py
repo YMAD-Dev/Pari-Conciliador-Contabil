@@ -1,4 +1,5 @@
 from dataclasses import replace
+import os
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -62,6 +63,13 @@ class FilesystemRepositoryTests(unittest.TestCase):
         self.root.mkdir()
         with self.assertRaises(ConnectorError) as changed:self.provider.health(self.context)
         self.assertEqual(changed.exception.code,'REPOSITORY_ROOT_CHANGED')
+
+    def test_hard_link_to_another_location_is_not_read(self):
+        external=self.root.parent/'outside.txt';external.write_text('outside selected root',encoding='utf-8')
+        os.link(external,self.root/'alias.txt')
+        resource=self.provider.browse(self.context,folder_id=None,cursor=None).resources[0]
+        with self.assertRaisesRegex(ConnectorError,'REPOSITORY_LINK_BLOCKED'):
+            self.provider.download(self.context,resource.resource_id,expected_etag=resource.etag)
 
 
 class RepositoryQueueTests(unittest.TestCase):
@@ -163,6 +171,12 @@ class RepositoryQueueTests(unittest.TestCase):
     def test_environment_credentials_are_blocked_after_renaming_to_text(self):
         job=self.queued(content='EXAMPLE_CLIENT_SECRET = synthetic-value')
         self.assertEqual(self.service.run({'id':job['id']})['error_code'],'REPOSITORY_CREDENTIAL_CONTENT_BLOCKED')
+
+    def test_internal_storage_and_its_ancestors_cannot_be_document_sources(self):
+        private=self.base/'private';private.mkdir(exist_ok=True)
+        for folder in [private,self.base]:
+            with self.assertRaisesRegex(ConnectorError,'REPOSITORY_PRIVATE_STORAGE_BLOCKED'):
+                self.service.create({'label':'Blocked','root_path':str(folder)})
 
 
 if __name__=='__main__':unittest.main()

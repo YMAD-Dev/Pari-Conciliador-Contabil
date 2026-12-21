@@ -19,8 +19,9 @@ def timestamp():
 
 
 class RepositoryService:
-    def __init__(self, db: sqlite3.Connection, directory: Path, *, eligible, audit):
+    def __init__(self, db: sqlite3.Connection, directory: Path, *, eligible, audit, transport=None):
         self.db,self.directory,self.eligible,self.audit=db,directory,eligible,audit
+        self.transport=transport
         db.executescript('''
           CREATE TABLE IF NOT EXISTS document_repositories (
             id TEXT PRIMARY KEY,label TEXT NOT NULL,kind TEXT NOT NULL,root_path TEXT NOT NULL,
@@ -44,6 +45,11 @@ class RepositoryService:
             UNIQUE(document_id,repository_id,resource_id,source_version)
           );
         ''')
+        columns={row[1] for row in db.execute('PRAGMA table_info(document_repositories)')}
+        if 'provider' not in columns:
+            db.execute("ALTER TABLE document_repositories ADD COLUMN provider TEXT NOT NULL DEFAULT 'filesystem'")
+        if 'access_mode' not in columns:
+            db.execute("ALTER TABLE document_repositories ADD COLUMN access_mode TEXT NOT NULL DEFAULT 'input'")
 
     @staticmethod
     def _keys(payload, required, optional=frozenset()):
@@ -65,6 +71,13 @@ class RepositoryService:
 
     def _adapter(self, repository_id):
         row=self._row(repository_id)
+        if row['access_mode'] not in {'input','both'}:
+            raise ConnectorError(code='REPOSITORY_INPUT_NOT_AUTHORIZED')
+        if row['provider']=='microsoft365':
+            from pari_sdk.remote_repository import NativeDocumentRepository
+            provider=NativeDocumentRepository(row['id'],self.transport,self.directory/'CloudIncoming')
+            context=ConnectorContext(organization_id='local-workspace',instance_id=row['id'],company_ids=frozenset(),granted_permissions=frozenset({'documents.browse','documents.read'}))
+            return provider,context
         provider=FilesystemDocumentRepository(Path(row['root_path']),organization_id='local-workspace',
             repository_id=row['id'],instance_id=row['id'],root_identity=(int(row['root_device']),int(row['root_inode'])))
         context=ConnectorContext(organization_id='local-workspace',instance_id=row['id'],company_ids=frozenset(),
@@ -72,10 +85,10 @@ class RepositoryService:
         return provider,context
 
     def list_repositories(self):
-        return {'repositories':[{**dict(r),'enabled':bool(r['enabled'])} for r in self.db.execute('SELECT id,label,kind,root_path,enabled,created_at FROM document_repositories ORDER BY created_at,id')]}
+        return {'repositories':[{**dict(r),'enabled':bool(r['enabled'])} for r in self.db.execute('SELECT id,label,kind,root_path,enabled,created_at,provider,access_mode FROM document_repositories ORDER BY created_at,id')]}
 
     def create(self, payload):
-        self._keys(payload,{'label','root_path'})
+        self._keys(payload,{'label','root_path'},{'provider','access_mode'})
         label=self._text(payload['label'])
         root=Path(self._text(payload['root_path'],32760))
         if not root.is_absolute():
@@ -83,25 +96,47 @@ class RepositoryService:
         repository_id=str(uuid4())
         provider=FilesystemDocumentRepository(root,organization_id='local-workspace',repository_id=repository_id,instance_id=repository_id)
         actual=str(provider.root)
+        private=self.directory.resolve()
+        if provider.root.is_relative_to(private) or private.is_relative_to(provider.root):
+            raise ConnectorError(code='REPOSITORY_PRIVATE_STORAGE_BLOCKED')
         kind='smb' if os.name=='nt' and actual.startswith('\\\\') else 'filesystem'
+        provider_kind=payload.get('provider',kind)
+        access_mode=payload.get('access_mode','input')
+        if provider_kind not in {'filesystem','smb','google-drive-desktop','onedrive-desktop','sharepoint-desktop'} or access_mode not in {'input','output','both'}:
+            raise ConnectorError(code='INVALID_REPOSITORY_REQUEST')
         self.db.execute('BEGIN IMMEDIATE')
         try:
-            existing=next((r for r in self.db.execute('SELECT id,root_path,root_device,root_inode FROM document_repositories WHERE enabled=1')
+            existing=next((r for r in self.db.execute('SELECT id,root_path,root_device,root_inode,provider,access_mode FROM document_repositories WHERE enabled=1')
                            if os.path.normcase(r['root_path'])==os.path.normcase(actual)),None)
-            if existing and (existing['root_device'],existing['root_inode'])==tuple(str(v) for v in provider.identity):
+            if (existing and (existing['root_device'],existing['root_inode'])==tuple(str(v) for v in provider.identity)
+                and existing['provider']==provider_kind and existing['access_mode']==access_mode):
                 self.db.execute('COMMIT')
                 return {'id':existing['id'],'already_configured':True}
             if existing:
                 self.db.execute('UPDATE document_repositories SET enabled=0 WHERE id=?',(existing['id'],))
                 self.audit('repository.root.reselected',existing['id'])
-            self.db.execute('INSERT INTO document_repositories VALUES(?,?,?,?,?,?,1,?)',
-                            (repository_id,label,kind,actual,str(provider.identity[0]),str(provider.identity[1]),timestamp()))
+            self.db.execute('''INSERT INTO document_repositories
+                (id,label,kind,root_path,root_device,root_inode,enabled,created_at,provider,access_mode) VALUES(?,?,?,?,?,?,1,?,?,?)''',
+                            (repository_id,label,kind,actual,str(provider.identity[0]),str(provider.identity[1]),timestamp(),provider_kind,access_mode))
             self.audit('repository.created',repository_id)
             self.db.execute('COMMIT')
             return {'id':repository_id,'kind':kind,'already_configured':False}
         except Exception:
             self.db.execute('ROLLBACK')
             raise
+
+    def register_cloud(self,payload):
+        self._keys(payload,{'id','label','provider','access_mode'})
+        from uuid import UUID
+        UUID(payload['id'])
+        label=self._text(payload['label'])
+        if payload['provider']!='microsoft365' or payload['access_mode'] not in {'input','output','both'}:
+            raise ConnectorError(code='INVALID_REPOSITORY_REQUEST')
+        self.db.execute('''INSERT OR IGNORE INTO document_repositories
+            (id,label,kind,root_path,root_device,root_inode,enabled,created_at,provider,access_mode)
+            VALUES(?,?,'cloud','Microsoft 365','0','0',1,?,'microsoft365',?)''',(payload['id'],label,timestamp(),payload['access_mode']))
+        self.audit('repository.cloud.registered',payload['id'])
+        return {'id':payload['id']}
 
     def browse(self, payload):
         self._keys(payload,{'id'},{'folder_id','cursor'})
@@ -120,7 +155,8 @@ class RepositoryService:
     def enqueue(self, payload):
         self._keys(payload,{'id','resource_id','source_version','source_instance_id','company_code'})
         self._row(payload['id'])
-        relative_parts(payload['resource_id'])
+        if self._row(payload['id'])['provider']=='microsoft365':self._text(payload['resource_id'],1024)
+        else:relative_parts(payload['resource_id'])
         version=payload['source_version']
         if not isinstance(version,str) or re.fullmatch(r'[a-f0-9]{64}',version) is None:
             raise ConnectorError(code='REPOSITORY_SOURCE_VERSION_REQUIRED')
@@ -154,7 +190,7 @@ class RepositoryService:
     def retry(self,payload):
         self._keys(payload,{'id'})
         job=self.db.execute('SELECT * FROM document_transfer_jobs WHERE id=?',(payload['id'],)).fetchone()
-        if not job or job['error_code'] in {'REPOSITORY_SOURCE_CHANGED','REPOSITORY_ROOT_CHANGED','REPOSITORY_CREDENTIAL_CONTENT_BLOCKED'}:
+        if not job or job['error_code'] in {'REPOSITORY_SOURCE_CHANGED','REPOSITORY_ROOT_CHANGED','REPOSITORY_CREDENTIAL_CONTENT_BLOCKED','REPOSITORY_LINK_BLOCKED'}:
             raise ConnectorError(code='REPOSITORY_JOB_CANNOT_RETRY')
         self._row(job['repository_id'])
         self._company(job['source_instance_id'],job['company_code'])
@@ -234,7 +270,7 @@ class RepositoryService:
             return {'state':'succeeded','document_id':document_id,'identity_state':'unverified','sha256':digest,'size':len(content)}
         except Exception as error:
             code=error.code if isinstance(error,ConnectorError) else 'REPOSITORY_STORAGE_UNAVAILABLE' if isinstance(error,OSError) else 'REPOSITORY_PREPARATION_FAILED'
-            state='blocked' if code in {'CURRENT_COMPANY_ELIGIBILITY_REQUIRED','REPOSITORY_SOURCE_CHANGED','REPOSITORY_ROOT_CHANGED','REPOSITORY_CREDENTIAL_CONTENT_BLOCKED'} else 'failed'
+            state='blocked' if code in {'CURRENT_COMPANY_ELIGIBILITY_REQUIRED','REPOSITORY_SOURCE_CHANGED','REPOSITORY_ROOT_CHANGED','REPOSITORY_CREDENTIAL_CONTENT_BLOCKED','REPOSITORY_LINK_BLOCKED'} else 'failed'
             self.db.execute('''UPDATE document_transfer_jobs SET state=?,error_code=?,updated_at=? WHERE id=? AND lease_token=? AND state='running' ''',
                 (state,code,timestamp(),job['id'],token))
             if code=='CURRENT_COMPANY_ELIGIBILITY_REQUIRED':

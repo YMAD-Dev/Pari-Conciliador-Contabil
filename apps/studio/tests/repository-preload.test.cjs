@@ -14,6 +14,6 @@ test('preload exposes repository UI operations and blocks privileged path regist
     assert.equal((await api.invoke(operation, {})).ok, true);
   }
   assert.equal(forwarded.length, 8);
-  for (const operation of ['repository.create','repository.job.run','source.eligibility.apply']) assert.equal((await api.invoke(operation, {})).ok, false);
+  for (const operation of ['repository.create','repository.job.run','repository.output.import','repository.output.run','repository.cloud.register','microsoft365.repository','source.eligibility.apply']) assert.equal((await api.invoke(operation, {})).ok, false);
   assert.equal(forwarded.length, 8);
 });

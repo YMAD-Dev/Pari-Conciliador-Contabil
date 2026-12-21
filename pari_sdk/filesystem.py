@@ -157,12 +157,16 @@ class FilesystemDocumentRepository:
         if path.suffix.lower() not in DOCUMENT_SUFFIXES or path.name.startswith('.'):
             raise ConnectorError(code='REPOSITORY_DOCUMENT_TYPE_BLOCKED')
         expected=path.lstat()
+        if expected.st_nlink>1:
+            raise ConnectorError(code='REPOSITORY_LINK_BLOCKED')
         if not stat.S_ISREG(expected.st_mode) or expected.st_size>MAX_DOCUMENT_BYTES:
             raise ConnectorError(code='REPOSITORY_DOCUMENT_LIMIT_EXCEEDED')
         flags=os.O_RDONLY|getattr(os,'O_BINARY',0)|getattr(os,'O_NOFOLLOW',0)
         descriptor=os.open(path,flags)
         try:
             current=os.fstat(descriptor)
+            if current.st_nlink>1:
+                raise ConnectorError(code='REPOSITORY_LINK_BLOCKED')
             if file_version(current)!=file_version(expected) or (current.st_dev,current.st_ino)!=(expected.st_dev,expected.st_ino):
                 raise ConnectorError(code='REPOSITORY_SOURCE_CHANGED')
             if os.name=='nt':

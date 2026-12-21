@@ -18,12 +18,24 @@ const windowMocks = `(() => {
   let niboStatus={status:'disconnected',message:'Conecte sua conta.',tools:[]};
   let sourceEligible=false;
   const repositories=[]; const repositoryJobs=[]; const stagedDocuments=[];
+  const cloudConnections=[];
   const sourceCompany=()=>({external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:sourceEligible,eligibility:sourceEligible?'active':'PENDING_PROVIDER',valid_until:sourceEligible?new Date(Date.now()+900000).toISOString():null});
   let app;
   const bootstrap=()=>({preferences:{...prefs},catalog,instances:instance.map(x=>({...x})),credentials:credentials.map(x=>({...x})),audit_count:0,
     dashboard:prefs.demo_loaded?demo:{synthetic:false,companies:[],transactions:[],reconciliations:[],opening_minor:null,closing_minor:null},
     native:{version:'0.1.0',vault_available:true,platform:'win32',storage:'Neste computador',packaged:false}});
   window.pari={invoke:async(op,p={})=>{ try {
+    if(op==='microsoft365.list')return {ok:true,data:{connections:cloudConnections.map(c=>({...c}))}};
+    if(op==='microsoft365.create'){cloudConnections.push({id:'cloud-test',label:p.label,provider:p.provider,access_mode:p.access_mode,bound:false,status:'disconnected',message:'Entre na conta.'});return {ok:true,data:{id:'cloud-test'}};}
+    if(op==='microsoft365.connect'){cloudConnections[0].status='connected';cloudConnections[0].message='Conta autorizada.';return {ok:true,data:{status:'connected'}};}
+    if(op==='microsoft365.roots')return {ok:true,data:{folders:[{drive_id:'drive-test',id:'drive-root',name:'Biblioteca sintética'}]}};
+    if(op==='microsoft365.folders')return {ok:true,data:{folders:p.folder_id==='drive-root'?[{drive_id:'drive-test',id:'clients',name:'Clientes sintéticos'}]:[],next_cursor:null}};
+    if(op==='microsoft365.bind'){cloudConnections[0].bound=true;repositories.push({id:'cloud-test',label:cloudConnections[0].label,kind:'cloud',provider:'microsoft365',access_mode:'input',root_path:'Microsoft 365',enabled:true});return {ok:true,data:{id:'cloud-test'}};}
+    if(op==='repository.mapping.list')return {ok:true,data:{mappings:[]}};
+    if(op==='repository.index.jobs')return {ok:true,data:{jobs:[]}};
+    if(op==='repository.index.resources')return {ok:true,data:{resources:[],known:0,available:null}};
+    if(op==='repository.output.packages')return {ok:true,data:{packages:[]}};
+    if(op==='repository.output.jobs')return {ok:true,data:{jobs:[]}};
     if(op==='repository.list')return {ok:true,data:{repositories:[...repositories]}};
     if(op==='repository.queue.list')return {ok:true,data:{jobs:repositoryJobs.map(j=>({...j}))}};
     if(op==='repository.documents')return {ok:true,data:{documents:[...stagedDocuments]}};
@@ -186,6 +198,26 @@ test('pasta usa seleção nativa e só prepara documentos para empresa ativa', a
   await page.screenshot({ path: 'test-results/documents-desktop.png', fullPage: true });
   await page.clock.fastForward(901000);
   await expect(page.getByRole('button', { name: 'Preparar relatorio.pdf' })).toBeDisabled();
+});
+
+test('configura Microsoft 365 com IDs públicos e escolhe a pasta sem informar IDs do Graph',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();
+  await page.getByRole('button',{name:'Continuar'}).click();
+  await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.getByRole('button',{name:'Documentos',exact:true}).click();
+  await page.getByRole('button',{name:'Adicionar Microsoft 365'}).click();
+  const dialog=page.getByRole('dialog');
+  await expectAccessible(page);
+  await expect(dialog.getByRole('button',{name:'Salvar e entrar na Microsoft'})).toBeDisabled();
+  await dialog.getByLabel('ID do aplicativo do Pari').fill('20000000-0000-4000-8000-000000000002');
+  await expect(dialog.locator('input[type="password"]')).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Salvar e entrar na Microsoft'}).click();
+  await page.getByRole('button',{name:'Escolher biblioteca e pasta'}).click();
+  await page.getByRole('button',{name:'Abrir Biblioteca sintética'}).click();
+  await page.getByRole('button',{name:'Abrir Clientes sintéticos'}).click();
+  await page.getByRole('button',{name:'Usar esta pasta'}).click();
+  await expect(page.getByText(/Pasta selecionada/)).toBeVisible();
+  await expect(page.getByLabel('Pasta de documentos').locator('option')).toHaveCount(2);
 });
 
 test('cofre mostra apenas referencias ativas e fica vazio apos revogar a ultima', async ({ page }) => {

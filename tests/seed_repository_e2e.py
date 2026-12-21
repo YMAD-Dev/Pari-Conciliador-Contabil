@@ -5,6 +5,8 @@ import sys
 
 from pari_core.local_app import LocalApplication
 from pari_models.accounting import CustomerEligibility,EligibilityStatus,FiscalIdentity
+from pari_models.accounting import ValidationResult
+from pari_core.packages import create_package
 
 directory=Path(sys.argv[1]).resolve()
 if 'pari-repository-e2e-' not in str(directory) or (directory/'pari.sqlite3').exists():
@@ -24,5 +26,11 @@ try:
     app.source_context.apply_eligibility(instance,'synthetic.provider',(CustomerEligibility(
         fiscal_identity=FiscalIdentity(country='BR',scheme='CNPJ',value='04252011000110',verified=True),
         status=EligibilityStatus.ACTIVE,provider_id='synthetic.provider',checked_at=checked,valid_until=checked+timedelta(minutes=15)),),'a'*64)
+    if len(sys.argv)>2:
+        package_base=Path(sys.argv[2]).resolve()
+        if 'pari-repository-e2e-' not in str(package_base):raise SystemExit('Pacote sintético exige a pasta temporária do teste.')
+        gates=tuple(ValidationResult(rule_id=name,status='PASS',evidence_ids=('synthetic-evidence',),message='Synthetic fixture') for name in ['accounting','coverage','evidence','duplicates'])
+        create_package(package_base,package_id='approved-test',reconciliation_id='reconciliation-test',company_id='42',fiscal_period='2025-01',revision=1,
+            artifacts={'report.csv':b'synthetic,value\nfixture,100\n'},validations=gates)
 finally:
     app.close()

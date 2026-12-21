@@ -43,11 +43,11 @@ class EngineBridge {
     this.process.once('exit', () => this.fail());
   }
 
-  async handleHostRequest(message) {
+  async handleHostRequest(message, source = this.process) {
     const requestId = message.request_id;
     const respond = response => {
-      if (!Number.isSafeInteger(requestId) || requestId < 1 || this.process.killed) return;
-      this.process.stdin.write(`${JSON.stringify({ type: 'host_response', request_id: requestId, ...response })}\n`);
+      if (!Number.isSafeInteger(requestId) || requestId < 1 || source.killed || source.stdin.destroyed) return;
+      source.stdin.write(`${JSON.stringify({ type: 'host_response', request_id: requestId, ...response })}\n`,()=>{});
     };
     if (!Number.isSafeInteger(requestId) || requestId < 1 || typeof message.operation !== 'string'
         || !message.payload || typeof message.payload !== 'object' || Array.isArray(message.payload)
@@ -71,7 +71,7 @@ class EngineBridge {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error('O motor local demorou a responder. Confira a operação antes de tentar novamente.'));
-      }, ['alterdata.discover', 'source.directory', 'source.summary'].includes(operation) ? 120000 : 15000);
+      }, ['alterdata.discover', 'source.directory', 'source.summary'].includes(operation) || operation.startsWith('repository.') ? 120000 : 15000);
       this.pending.set(id, { resolve, reject, timer });
       this.process.stdin.write(`${JSON.stringify({ id, operation, payload })}\n`, error => {
         if (error) this.fail();
@@ -79,13 +79,15 @@ class EngineBridge {
     });
   }
 
-  async startRepositoryJob(id) {
+  async startRepositoryJob(id, output = false, index = false) {
     if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || this.workers.size >= 2 || this.workers.has(id)) throw new Error('Selecione uma tarefa disponível na fila.');
     const { executable, args, cwd, env } = this.workerOptions;
-    const child = spawn(executable, [...args, '--repository-job', id], { cwd, env, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'ignore'] });
-    const timer = setTimeout(() => { child.kill(); if (this.workers.get(id) === child) this.workers.delete(id); }, 110000);
+    const child = spawn(executable, [...args, '--repository-job', id, ...(output ? ['--output-job'] : []), ...(index ? ['--index-job'] : [])], { cwd, env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'] });
+    const timer = setTimeout(() => { child.kill(); if (this.workers.get(id) === child) this.workers.delete(id); }, output ? 590000 : 110000);
     let bytes = 0;
     child.stdout.on('data', chunk => { bytes += chunk.length; if (bytes > 65536) child.kill(); });
+    const lines=readline.createInterface({input:child.stdout});
+    lines.on('line',line=>{try{const message=JSON.parse(line);if(message?.type==='host_request')void this.handleHostRequest(message,child);}catch{child.kill();}});
     const finish = () => { clearTimeout(timer); if (this.workers.get(id) === child) this.workers.delete(id); };
     child.once('error', finish);
     child.once('close', finish);

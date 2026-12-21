@@ -2,7 +2,7 @@
 
 No aplicativo desktop, abra **Documentos → Adicionar pasta → Escolher pasta no computador**. Informe um nome e selecione uma pasta local ou de rede no diálogo do Windows. O Pari usa as permissões do usuário conectado; não é necessário cadastrar senha de rede no aplicativo.
 
-Selecione a pasta cadastrada para ver os arquivos. A navegação mostra nomes e tamanhos, com paginação, sem ler o conteúdo. A pesquisa recursiva e a interpretação de PDFs, XMLs ou planilhas pertencem às etapas seguintes do projeto.
+Selecione a pasta cadastrada para ver os arquivos. A navegação mostra nomes e tamanhos, com paginação, sem ler o conteúdo. Use **Atualizar índice de pastas** para consultar metadados também nas subpastas, com checkpoints e busca no índice. A interpretação de PDFs, XMLs ou planilhas pertence às etapas seguintes do projeto.
 
 Para preparar um arquivo:
 
@@ -25,8 +25,9 @@ Se o arquivo mudar, atualize a pasta e prepare a nova versão. Se a identidade d
 - Links, caminhos que escapem da pasta, nomes reservados e formatos de certificados/programas são bloqueados. Marcadores comuns de credenciais também impedem a preparação; isso não constitui classificação completa de conteúdo sensível.
 - O estado da versão na pasta usa tamanho e data de modificação. O hash do conteúdo é calculado depois da leitura e não equivale a assinatura ou autenticação do fornecedor.
 - Os caminhos dos repositórios permanecem na configuração privada deste computador. Não integram o perfil público de conectores exportado pelo aplicativo.
-- O SDK inclui `FilesystemOutputRepository`, com publicação de uma pasta nova e recibo verificado por leitura dos arquivos. A repetição com a mesma chave e conteúdo recupera o recibo; conteúdo diferente ou um destino existente incompatível é recusado. Essa saída ainda não está ligada à fila e à interface do Studio.
-- OneDrive, SharePoint e autenticação Microsoft 365 continuam pendentes. Uma conexão desses serviços em outra ferramenta não autentica o Pari.
+- A seção **Entregar pacotes** importa o `manifest.json`, confere o inventário, exige revisão explícita e mantém fila e recibo. O identificador de empresa no manifesto deve corresponder ao código selecionado na fonte. Arquivos aguardando conferência não são promovidos automaticamente a pacotes aprovados.
+- Configure o uso de cada pasta como entrada, saída ou ambos. A repetição de uma entrega verifica o resultado existente; conteúdo diferente ou um destino incompatível é recusado.
+- [Google Drive para computador](GOOGLE_DRIVE.md) usa a pasta montada. [OneDrive e SharePoint pela API](MICROSOFT_365.md) usam autenticação própria e configuração privada.
 
 ## Verificação para desenvolvimento
 

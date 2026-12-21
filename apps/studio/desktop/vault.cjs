@@ -6,6 +6,13 @@ class NativeVault {
   constructor(directory, safeStorage) {
     this.file = path.join(directory, 'credentials.encrypted.json');
     this.safeStorage = safeStorage;
+    this.mutations = Promise.resolve();
+  }
+
+  serializeMutation(action) {
+    const result=this.mutations.then(action,action);
+    this.mutations=result.catch(()=>{});
+    return result;
   }
 
   async available() {
@@ -28,9 +35,11 @@ class NativeVault {
   }
 
   async write(data) {
+    const serialized=JSON.stringify(data);
+    if(Buffer.byteLength(serialized,'utf8')>2*1024*1024)throw new Error('O Cofre atingiu o limite de armazenamento. Revogue referências sem uso antes de adicionar novas credenciais.');
     await fs.mkdir(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${randomUUID()}.tmp`;
-    await fs.writeFile(temporary, JSON.stringify(data), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    await fs.writeFile(temporary, serialized, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     await fs.rename(temporary, this.file);
   }
 
@@ -40,6 +49,10 @@ class NativeVault {
   }
 
   async archiveRevoked() {
+    return this.serializeMutation(()=>this.archiveRevokedUnlocked());
+  }
+
+  async archiveRevokedUnlocked() {
     // Startup maintenance only, before any credential writers are started.
     const data = await this.read();
     const revoked = data.entries.filter(entry => entry.revoked);
@@ -66,9 +79,13 @@ class NativeVault {
   }
 
   async store({ label, value, instance_id, purpose = 'generic' }) {
-    if (!['generic', 'customer-eligibility-oauth'].includes(purpose)) throw new Error('Finalidade da credencial invalida.');
+    return this.serializeMutation(()=>this.storeUnlocked({label,value,instance_id,purpose}));
+  }
+
+  async storeUnlocked({label,value,instance_id,purpose}) {
+    if (!['generic', 'customer-eligibility-oauth','microsoft365-cache','microsoft365-transfer'].includes(purpose)) throw new Error('Finalidade da credencial invalida.');
     if (!(await this.available())) throw new Error('O cofre seguro do sistema não está disponível. Nenhum segredo foi salvo.');
-    if (typeof value !== 'string' || !value || value.length > 16000) throw new Error('Preencha uma credencial de até 16 mil caracteres.');
+    if (typeof value !== 'string' || !value || value.length > (purpose.startsWith('microsoft365-') ? 128000 : 16000)) throw new Error('A credencial excede o limite do Cofre.');
     if (typeof label !== 'string' || !label.trim() || label.length > 80 || /[\x00-\x1f]/.test(label)) throw new Error('Preencha um nome válido para a credencial.');
     const data = await this.read();
     if (data.entries.length >= 200) throw new Error('O limite de referências do cofre foi atingido.');
@@ -80,6 +97,10 @@ class NativeVault {
   }
 
   async revoke(id) {
+    return this.serializeMutation(()=>this.revokeUnlocked(id));
+  }
+
+  async revokeUnlocked(id) {
     const data = await this.read();
     const entry = data.entries.find(item => item.id === id);
     if (!entry || entry.revoked) throw new Error('A referência não está ativa no cofre.');
@@ -90,12 +111,28 @@ class NativeVault {
   }
 
   async revokeInstance(instanceId) {
+    return this.serializeMutation(()=>this.revokeInstanceUnlocked(instanceId));
+  }
+
+  async revokeInstanceUnlocked(instanceId) {
     const data = await this.read();
     for (const entry of data.entries.filter(item => item.instance_id === instanceId && !item.revoked)) {
       entry.revoked = true;
       delete entry.encrypted;
     }
     await this.write(data);
+  }
+
+  async replaceCache(id, instanceId, value, purpose='microsoft365-cache') {
+    return this.serializeMutation(async()=>{
+      if(typeof value!=='string' || !value || value.length>128000 || !await this.available())throw new Error('CACHE_INVALID');
+      const data=await this.read();
+      if(!['microsoft365-cache','microsoft365-transfer'].includes(purpose))throw new Error('CACHE_INVALID');
+      const entry=data.entries.find(e=>e.id===id && e.instance_id===instanceId && e.purpose===purpose && !e.revoked);
+      if(!entry)throw new Error('CACHE_REVOKED');
+      entry.encrypted=(await this.safeStorage.encryptStringAsync(JSON.stringify({id,instance_id:instanceId,value}))).toString('base64');
+      await this.write(data);
+    });
   }
 
   // Uso somente pelo broker nativo/testes; nunca exposto no preload ou em RPC.
@@ -108,8 +145,11 @@ class NativeVault {
     const secret = JSON.parse(plaintext.result);
     if (secret.id !== id || secret.instance_id !== instanceId) throw new Error('Escopo da credencial inválido.');
     if (plaintext.shouldReEncrypt) {
-      entry.encrypted = (await this.safeStorage.encryptStringAsync(plaintext.result)).toString('base64');
-      await this.write(data);
+      await this.serializeMutation(async()=>{
+        const latest=await this.read();
+        const current=latest.entries.find(e=>e.id===id && !e.revoked && e.encrypted===entry.encrypted);
+        if(current){current.encrypted=(await this.safeStorage.encryptStringAsync(plaintext.result)).toString('base64');await this.write(latest);}
+      });
     }
     try { return await callback(secret.value); }
     finally { secret.value = ''; }
