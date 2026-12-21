@@ -16,6 +16,8 @@ class EngineBridge {
     }
     environment.PYTHONUTF8 = '1';
     environment.PYTHONIOENCODING = 'utf-8';
+    this.workerOptions = { executable, args, cwd: app.isPackaged ? process.resourcesPath : sourceRoot, env: environment };
+    this.workers = new Map();
     this.process = spawn(executable, args, { cwd: app.isPackaged ? process.resourcesPath : sourceRoot,
       windowsHide: true, env: environment, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
     // Não encaminhar stdout/stderr bruto a logs, UI ou arquivos.
@@ -77,6 +79,21 @@ class EngineBridge {
     });
   }
 
+  async startRepositoryJob(id) {
+    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || this.workers.size >= 2 || this.workers.has(id)) throw new Error('Selecione uma tarefa disponível na fila.');
+    const { executable, args, cwd, env } = this.workerOptions;
+    const child = spawn(executable, [...args, '--repository-job', id], { cwd, env, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'ignore'] });
+    const timer = setTimeout(() => { child.kill(); if (this.workers.get(id) === child) this.workers.delete(id); }, 110000);
+    let bytes = 0;
+    child.stdout.on('data', chunk => { bytes += chunk.length; if (bytes > 65536) child.kill(); });
+    const finish = () => { clearTimeout(timer); if (this.workers.get(id) === child) this.workers.delete(id); };
+    child.once('error', finish);
+    child.once('close', finish);
+    this.workers.set(id, child);
+    await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', () => reject(new Error('Não foi possível iniciar a preparação do documento.'))); });
+    return { started: true };
+  }
+
   fail() {
     this.failed = true;
     for (const item of this.pending.values()) {
@@ -87,6 +104,8 @@ class EngineBridge {
   }
 
   close() {
+    for (const child of this.workers.values()) child.kill();
+    this.workers.clear();
     this.fail();
     this.process.stdin.end();
     this.process.kill();

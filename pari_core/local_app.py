@@ -17,6 +17,7 @@ from .discovery import AlterdataDiscoveryService, DiscoveryContextStore
 from pari_sdk.discovery.postgres import DiscoveryError
 from .postgres import PostgresConnectionConfig, PostgresConnectionError
 from .source_context import SourceContextService, SourceContextError
+from .repositories import RepositoryService
 
 
 class AppError(ValueError):
@@ -147,10 +148,38 @@ class LocalApplication:
         """)
         self.discovery_store = DiscoveryContextStore(self.db)
         self.source_context = SourceContextService(self.db)
+        self.repositories = RepositoryService(self.db,self.directory.parent,eligible=self._repository_company_eligible,audit=self.audit)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
         self.db.close()
+
+    def _repository_company_eligible(self, instance_id, company_code):
+        instance=next((i for i in self.instances() if i['id']==instance_id),None)
+        if not instance or not instance['enabled'] or instance['connector_id']!='alterdata.postgres':
+            return False
+        try:
+            return any(c['external_id']==company_code and c['eligible'] for c in self.source_context.companies(instance_id))
+        except SourceContextError:
+            return False
+
+    def repository_operation(self,operation,payload):
+        methods={'repository.list':self.repositories.list_repositories,'repository.create':self.repositories.create,
+                 'repository.browse':self.repositories.browse,'repository.document.queue':self.repositories.enqueue,
+                 'repository.queue.list':self.repositories.jobs,'repository.documents':self.repositories.documents,
+                 'repository.job.run':self.repositories.run,'repository.job.retry':self.repositories.retry}
+        try:
+            if operation in {'repository.list','repository.queue.list','repository.documents'}:
+                exact_keys(payload,set())
+                return methods[operation]()
+            return methods[operation](payload)
+        except ConnectorError as error:
+            messages={'CURRENT_COMPANY_ELIGIBILITY_REQUIRED':'Confirme a atividade da empresa em Integrações antes de preparar documentos.',
+                      'REPOSITORY_UNAVAILABLE':'A pasta não está disponível. Confira o acesso à rede ou selecione outra pasta.',
+                      'REPOSITORY_LISTING_CHANGED':'A pasta mudou durante a navegação. Atualize a lista para continuar.',
+                      'REPOSITORY_ROOT_CHANGED':'O local da pasta mudou. Selecione a pasta novamente.',
+                      'REPOSITORY_JOB_CANNOT_RETRY':'Esta tarefa não pode ser retomada. Confira o estado e a versão do arquivo.'}
+            raise AppError(messages.get(error.code,'Não foi possível concluir a operação de documentos. Confira a pasta, a empresa e o estado da tarefa.')) from None
 
     def audit(self, operation: str, resource_id: str, outcome: str = "success"):
         self.db.execute("INSERT INTO audit_events VALUES(?,?,?,?,?)", (str(uuid4()), operation, resource_id, outcome, now()))
@@ -492,6 +521,8 @@ class LocalApplication:
         return self.bootstrap()
 
     def dispatch(self, operation: str, payload: dict) -> dict:
+        if operation in {'repository.list','repository.create','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.job.run','repository.job.retry'}:
+            return self.repository_operation(operation,payload)
         if operation == "bootstrap":
             exact_keys(payload, set())
             return self.bootstrap()

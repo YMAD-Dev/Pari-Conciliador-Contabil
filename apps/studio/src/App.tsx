@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, CircleAlert, CircleCheck, CircleHelp, Database, House, KeyRound, LoaderCircle, Menu, PlugZap, Settings2, ShieldCheck, Workflow, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, CircleAlert, CircleCheck, CircleHelp, Database, FolderOpen, House, KeyRound, LoaderCircle, Menu, PlugZap, Settings2, ShieldCheck, Workflow, X } from 'lucide-react';
 import Dashboard from './Dashboard';
 import Connectors from './Connectors';
 import Vault from './Vault';
 import Settings from './Settings';
 import Onboarding from './Onboarding';
+import Repositories from './Repositories';
 import { Button } from './components';
 import { request, type Snapshot } from './types';
 
-type Page = 'overview' | 'reconciliations' | 'connectors' | 'vault' | 'settings';
+type Page = 'overview' | 'reconciliations' | 'connectors' | 'documents' | 'vault' | 'settings';
 const navigation = [{ id: 'overview', label: 'Visão geral', icon: House }, { id: 'reconciliations', label: 'Conciliações', icon: Workflow },
-  { id: 'connectors', label: 'Integrações', icon: PlugZap }, { id: 'vault', label: 'Cofre de credenciais', icon: KeyRound }, { id: 'settings', label: 'Configurações', icon: Settings2 }] as const;
+  { id: 'connectors', label: 'Integrações', icon: PlugZap }, { id: 'documents', label: 'Documentos', icon: FolderOpen }, { id: 'vault', label: 'Cofre de credenciais', icon: KeyRound }, { id: 'settings', label: 'Configurações', icon: Settings2 }] as const;
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -76,6 +77,7 @@ export default function App() {
         {page === 'overview' && <Dashboard {...props} navigate={navigate} />}
         {page === 'reconciliations' && <Dashboard {...props} navigate={navigate} full />}
         {page === 'connectors' && <Connectors {...props} />}
+        {page === 'documents' && <Repositories {...props} />}
         {page === 'vault' && <Vault {...props} />}
         {page === 'settings' && <Settings key={snapshot.preferences.revision} {...props} />}
       </main>

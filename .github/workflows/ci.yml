@@ -37,6 +37,8 @@ jobs:
       - run: npm ci
       - name: Verificação TypeScript e build
         run: npm run build
+      - name: Testes do host e permissões da interface
+        run: npm run test:host
       - name: Instalar Chromium para Playwright
         run: npx playwright install chromium
       - name: Testes de interface

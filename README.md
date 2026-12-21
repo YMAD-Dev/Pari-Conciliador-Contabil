@@ -30,6 +30,7 @@ O projeto é composto por:
 - Criação e verificação de pacotes locais com inventário e hashes dos arquivos.
 - Interface desktop com configuração inicial, demonstração sintética, central de conectores e armazenamento SQLite local.
 - Cofre local de credenciais protegido pelo recurso de armazenamento seguro do sistema operacional.
+- Pastas locais e de rede, navegação de metadados e preparação de documentos em fila persistente, com atividade vigente da empresa, hashes e registro das origens. Veja o [guia de documentos](docs/DOCUMENTOS.md).
 
 O registro de conectores ainda não instala nem executa plugins de terceiros. Nenhum fornecedor deve ser considerado suportado antes da implementação e homologação do respectivo conector.
 

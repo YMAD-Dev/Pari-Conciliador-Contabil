@@ -1,0 +1,19 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('preload exposes repository UI operations and blocks privileged path registration and worker execution', async () => {
+  let api;
+  const forwarded = [];
+  const electron = { contextBridge: { exposeInMainWorld: (_name, value) => { api = value; } },
+    ipcRenderer: { invoke: async (_channel, request) => { forwarded.push(request); return { ok: true }; } } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../desktop/preload.cjs'), 'utf8'), { require: name => { assert.equal(name, 'electron'); return electron; } });
+  for (const operation of ['repository.list','repository.browse','repository.document.queue','repository.select-folder','repository.queue.start','repository.job.retry','repository.queue.list','repository.documents']) {
+    assert.equal((await api.invoke(operation, {})).ok, true);
+  }
+  assert.equal(forwarded.length, 8);
+  for (const operation of ['repository.create','repository.job.run','source.eligibility.apply']) assert.equal((await api.invoke(operation, {})).ok, false);
+  assert.equal(forwarded.length, 8);
+});

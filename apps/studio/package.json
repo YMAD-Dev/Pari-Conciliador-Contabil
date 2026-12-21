@@ -13,7 +13,8 @@
     "start": "electron .",
     "test:desktop": "playwright test",
     "test:e2e": "node tests/e2e.cjs",
-    "test:host": "node --test tests/nibo-transport.test.cjs tests/nibo-mcp.test.cjs tests/eligibility.test.cjs tests/vault-maintenance.test.cjs",
+    "test:host": "node --test tests/nibo-transport.test.cjs tests/nibo-mcp.test.cjs tests/eligibility.test.cjs tests/vault-maintenance.test.cjs tests/repository-preload.test.cjs",
+    "test:repositories": "node tests/repositories-e2e.cjs",
     "package:desktop": "npm run build && node tools/package-desktop.mjs"
   },
   "devDependencies": {

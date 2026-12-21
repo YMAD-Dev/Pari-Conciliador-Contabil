@@ -67,11 +67,19 @@ class StdioAuthorizedJsonTransport:
 def main():
     parser = argparse.ArgumentParser(description="Processo local do Pari Studio")
     parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument('--repository-job',help='Executar uma única preparação já registrada na fila local.')
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     application = LocalApplication(args.data_dir, host_transport=StdioAuthorizedJsonTransport())
     try:
+        if args.repository_job:
+            try:
+                result=application.dispatch('repository.job.run',{'id':args.repository_job})
+                print(json.dumps({'ok':True,'data':result},ensure_ascii=False))
+            except Exception:
+                print(json.dumps({'ok':False,'error':'Não foi possível executar a preparação. Consulte a fila local.'},ensure_ascii=False))
+            return
         while True:
             line = sys.stdin.buffer.readline(MAX_MESSAGE + 1)
             if not line:

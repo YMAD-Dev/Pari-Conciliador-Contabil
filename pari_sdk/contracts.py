@@ -24,7 +24,7 @@ class ConnectorCategory(StrEnum):
     ACCOUNTING_EXPORT = "accounting-export"
 
 
-@dataclass(frozen=True, kw_only=True)
+@dataclass(kw_only=True)
 class ConnectorError(Exception):
     code: str
     retryable: bool = False

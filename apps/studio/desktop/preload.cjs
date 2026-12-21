@@ -7,6 +7,8 @@ const allowed = new Set([
   'source.provider.status', 'source.provider.configure-file', 'source.provider.credentials-file', 'source.provider.refresh',
   'alterdata.discover', 'nibo.mcp.connect', 'nibo.mcp.status', 'nibo.mcp.clients', 'nibo.mcp.disconnect',
   'vault.store', 'vault.revoke', 'profile.export-file', 'profile.import-file', 'manifest.inspect-file',
+  'repository.list','repository.browse','repository.document.queue','repository.queue.list','repository.documents',
+  'repository.select-folder','repository.queue.start','repository.job.retry',
 ]);
 
 contextBridge.exposeInMainWorld('pari', Object.freeze({

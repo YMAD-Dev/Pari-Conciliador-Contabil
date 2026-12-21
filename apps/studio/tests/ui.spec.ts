@@ -17,12 +17,20 @@ const windowMocks = `(() => {
   catalog.push({id:'nibo.contador.mcp',name:'Nibo Contador (MCP)',version:'0.1.0',category:'document-repository',author:'Projeto Pari',license:'Apache-2.0',distribution:'public',capabilities:['nibo.mcp.tools','nibo.clients.read'],required_permissions:['nibo.mcp.read']});
   let niboStatus={status:'disconnected',message:'Conecte sua conta.',tools:[]};
   let sourceEligible=false;
+  const repositories=[]; const repositoryJobs=[]; const stagedDocuments=[];
   const sourceCompany=()=>({external_id:'42',name:'Empresa sintetica',tax_id:'04252011000110',identity_state:'unique_valid_format',eligible:sourceEligible,eligibility:sourceEligible?'active':'PENDING_PROVIDER',valid_until:sourceEligible?new Date(Date.now()+900000).toISOString():null});
   let app;
   const bootstrap=()=>({preferences:{...prefs},catalog,instances:instance.map(x=>({...x})),credentials:credentials.map(x=>({...x})),audit_count:0,
     dashboard:prefs.demo_loaded?demo:{synthetic:false,companies:[],transactions:[],reconciliations:[],opening_minor:null,closing_minor:null},
     native:{version:'0.1.0',vault_available:true,platform:'win32',storage:'Neste computador',packaged:false}});
   window.pari={invoke:async(op,p={})=>{ try {
+    if(op==='repository.list')return {ok:true,data:{repositories:[...repositories]}};
+    if(op==='repository.queue.list')return {ok:true,data:{jobs:repositoryJobs.map(j=>({...j}))}};
+    if(op==='repository.documents')return {ok:true,data:{documents:[...stagedDocuments]}};
+    if(op==='repository.select-folder'){repositories.push({id:'repository-test',label:p.label,kind:'filesystem',root_path:'/demo/documents',enabled:true});return {ok:true,data:{id:'repository-test'}};}
+    if(op==='repository.browse')return {ok:true,data:{folder_id:'',parent_id:null,folders:[],resources:[{resource_id:'relatorio.pdf',name:'relatorio.pdf',size:120,version:'a'.repeat(64)}],next_cursor:null}};
+    if(op==='repository.document.queue'){repositoryJobs.push({id:'job-test',repository_label:repositories[0].label,repository_id:p.id,resource_id:p.resource_id,company_code:p.company_code,state:'queued',attempts:0,error_code:null});return {ok:true,data:{id:'job-test',state:'queued'}};}
+    if(op==='repository.queue.start'){repositoryJobs[0].state='succeeded';stagedDocuments.push({id:'document-test',company_code:'42',size:120,sha256:'d'.repeat(64),source_count:1,identity_state:'unverified'});return {ok:true,data:{started:true}};}
     if(op==='nibo.mcp.connect'){niboStatus={status:'waiting',message:'Autorize o Pari no navegador.',tools:[]};return {ok:true,data:niboStatus};}
     if(op==='nibo.mcp.status')return {ok:true,data:niboStatus};
     if(op==='source.provider.status')return {ok:true,data:{configured:true,credential_active:true,provider_label:'Provedor sintetico'}};
@@ -147,6 +155,37 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await page.clock.fastForward(901000);
   await expect(page.getByLabel('Empresa do Alterdata')).toBeDisabled();
   await expect(page.getByText(/A confirmação de atividade venceu/)).toBeVisible();
+});
+
+test('pasta usa seleção nativa e só prepara documentos para empresa ativa', async ({ page }) => {
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Concluir configuração' }).click();
+  await page.getByRole('button', { name: 'Conectar fonte' }).click();
+  await page.getByRole('tab', { name: /Catálogo/ }).click();
+  await page.getByRole('article').filter({ hasText: 'Alterdata PostgreSQL' }).getByRole('button', { name: 'Adicionar' }).click();
+  const connection = page.getByRole('dialog');
+  await connection.getByLabel('Servidor ou IP').fill('192.0.2.10');
+  await connection.getByLabel('Usuário').fill('DEMO_READER');
+  await connection.getByLabel('Senha').fill('synthetic-password');
+  await connection.getByRole('button', { name: 'Conectar e localizar bancos' }).click();
+  await page.getByRole('button', { name: 'Documentos', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Escolha onde seus documentos ficam' })).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar pasta', exact: true }).click();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Escolher pasta no computador' }).click();
+  await expect(page.getByRole('button', { name: 'Preparar relatorio.pdf' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Atualizar atividade das empresas' }).click();
+  await page.getByLabel('Empresa do documento').selectOption('42');
+  await page.getByRole('button', { name: 'Preparar relatorio.pdf' }).click();
+  await page.getByRole('button', { name: 'Executar preparação' }).click();
+  await expect(page.getByRole('heading', { name: 'Documentos preparados' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Aguardando conferência', exact: true })).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: 'test-results/documents-desktop.png', fullPage: true });
+  await page.clock.fastForward(901000);
+  await expect(page.getByRole('button', { name: 'Preparar relatorio.pdf' })).toBeDisabled();
 });
 
 test('cofre mostra apenas referencias ativas e fica vazio apos revogar a ultima', async ({ page }) => {

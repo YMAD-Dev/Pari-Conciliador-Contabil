@@ -19,6 +19,8 @@ Este roteiro define a ordem do produto: núcleo e SDK precedem integrações esp
 
 Core alvo inclui engine, validação financeira, documentos/fiscal, workflow visual, AI Bridge, MCP, notificações, configuração/cofre, auditoria, analytics, exportação, ciclo de vida de conectores, UI e atualização. Cada módulo deve continuar substituível por contratos genéricos. Novas ideias não ultrapassam predecessores.
 
+Andamento da Sprint 03: o Studio já permite cadastrar pastas locais/de rede, navegar e preparar documentos com fila persistente, hashes e escopo de empresa ativa. O SDK de saída publica pastas novas e verifica recibos. A integração da saída à fila/interface e os conectores Microsoft 365 permanecem pendentes; a sprint ainda não está concluída. Consulte o [guia de documentos](DOCUMENTOS.md).
+
 ## Critérios obrigatórios do produto
 
 | ID | Critério | Situação da primeira entrega |

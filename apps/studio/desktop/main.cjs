@@ -19,7 +19,8 @@ app.setAppUserModelId('org.pari.studio');
 if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'WidgetLayering');
 
 const backendOperations = new Set(['setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
-  'source.companies', 'source.context', 'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test']);
+  'source.companies', 'source.context', 'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test',
+  'repository.list','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.job.retry']);
 let engine;
 let vault;
 let mainWindow;
@@ -41,6 +42,18 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
+  if (operation === 'repository.select-folder') {
+    if (!keysMatch(payload,['label']) || typeof payload.label !== 'string' || !payload.label.trim() || payload.label.length > 80) throw new Error('Informe o nome da pasta.');
+    const selected = await dialog.showOpenDialog(mainWindow, { title: 'Selecionar pasta de documentos', properties: ['openDirectory'] });
+    if (selected.canceled || selected.filePaths.length !== 1) return { canceled: true };
+    return engine.request('repository.create', { label: payload.label, root_path: selected.filePaths[0] });
+  }
+  if (operation === 'repository.queue.start') {
+    if (!keysMatch(payload,['id'])) throw new Error('Selecione uma tarefa da fila.');
+    const { jobs } = await engine.request('repository.queue.list');
+    if (!jobs.some(job => job.id === payload.id && job.state === 'queued')) throw new Error('A tarefa já foi iniciada ou precisa ser revisada.');
+    return engine.startRepositoryJob(payload.id);
+  }
   if (['source.provider.status', 'source.provider.configure-file', 'source.provider.credentials-file', 'source.provider.refresh'].includes(operation)) {
     if (!keysMatch(payload, ['id']) || typeof payload.id !== 'string') throw new Error('Selecione uma conexao valida.');
     const state = await engine.request('bootstrap');
