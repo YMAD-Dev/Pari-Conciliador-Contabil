@@ -22,7 +22,9 @@ Uma cópia do PKCS12 continua cifrada com sua senha no armazenamento privado do 
 
 A distribuição opera por **NSU**, e não por intervalo mensal. O período selecionado filtra os documentos já recebidos; a disponibilidade depende da SEFAZ. Um resumo não equivale a XML completo. O fim do fluxo de NSUs não comprova completude do período, escrituração ou conciliação.
 
-O cursor é único por CNPJ na instalação e só avança após validar e persistir o lote inteiro. Resumos, XMLs completos e eventos ficam separados, com origem, hash e estado de assinatura ainda não verificada. Documentos inválidos ou de outra empresa interrompem o lote sem avançar a sequência. As datas ou valores não informados permanecem ausentes.
+O cursor é único por CNPJ na instalação e só avança após validar e persistir o lote inteiro. Resumos, XMLs completos e eventos ficam separados, com origem, hash e estado de assinatura ainda não verificada. XMLs completos exigem vínculo explícito do CNPJ como emitente, destinatário, transportador ou autorizado em `autXML`. Os dois últimos permitem acesso, mas ficam classificados como **documentos de terceiros**, sem atribuição à contabilidade da empresa consultante. Resumos e eventos mantêm vínculo contábil a confirmar. Documentos inválidos ou sem esse vínculo interrompem o lote sem avançar a sequência. As datas ou valores não informados permanecem ausentes.
+
+Se um lote já recebido ficou bloqueado durante a validação, **Reprocessar lote salvo** confere novamente seu hash, a atividade da empresa e o cursor original. A operação usa apenas o arquivo privado recebido: não consulta a SEFAZ, não antecipa a próxima consulta e não duplica documentos. Alteração do arquivo ou avanço posterior do cursor impede a retomada.
 
 Retornos 137 (sem novos documentos), 656 (consumo indevido), fim do fluxo e falhas de resultado incerto aplicam espera conservadora de uma hora. Consultas interrompidas são identificadas após dois minutos, sem repetição automática. O responsável deve coordenar outros programas que também consultem o mesmo CNPJ: o Pari não conhece o cursor de outra instalação. Não altere cursores manualmente para contornar limites do serviço.
 

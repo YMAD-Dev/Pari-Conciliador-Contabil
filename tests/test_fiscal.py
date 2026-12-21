@@ -23,6 +23,13 @@ SUMMARY=f'<resNFe xmlns="http://www.portalfiscal.inf.br/nfe"><chNFe>{KEY}</chNFe
 FISCAL_DEPS=all(importlib.util.find_spec(name) for name in ['openpyxl','msoffcrypto','defusedxml'])
 
 
+def full_invoice(extra='',recipient='22222222222222'):
+    return (f'<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe{KEY}">'
+            f'<emit><CNPJ>11111111111111</CNPJ></emit><dest><CNPJ>{recipient}</CNPJ></dest>{extra}'
+            f'<ide><dhEmi>2026-01-02T12:00:00-03:00</dhEmi></ide></infNFe></NFe>'
+            f'<protNFe><infProt><chNFe>{KEY}</chNFe></infProt></protNFe></nfeProc>').encode()
+
+
 class FiscalCompanyGateTests(unittest.TestCase):
     def test_initial_provider_rejects_cpf_with_an_actionable_error(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -118,6 +125,25 @@ class FiscalXmlTests(unittest.TestCase):
     def test_amount_exceeding_exact_json_integer_is_not_rounded(self):
         with self.assertRaises(ConnectorError):document_metadata(SUMMARY.replace(b'123.45',b'999999999999999.99'),'resNFe_v1.01.xsd',TAX)
 
+    def test_authorized_third_party_access_is_not_accounting_ownership(self):
+        xml=full_invoice(f'<autXML><CNPJ>{TAX}</CNPJ></autXML>')
+        result=document_metadata(xml,'procNFe_v4.00.xsd',TAX)
+        self.assertEqual(result['access_roles'],['authorized-xml'])
+        self.assertEqual(result['accounting_scope'],'third-party-access-only')
+        self.assertEqual(result['business_parties']['recipient'],'22222222222222')
+        self.assertEqual(result['accounting_state'],'not-reconciled')
+
+    def test_carrier_is_explicit_access_role_but_not_selected_company_operation(self):
+        xml=full_invoice(f'<transp><transporta><CNPJ>{TAX}</CNPJ></transporta></transp>')
+        result=document_metadata(xml,'procNFe_v4.00.xsd',TAX)
+        self.assertEqual(result['access_roles'],['carrier']);self.assertEqual(result['accounting_scope'],'third-party-access-only')
+
+    def test_arbitrary_cnpj_or_nested_fake_authorization_does_not_grant_access(self):
+        for extra in [f'<entrega><CNPJ>{TAX}</CNPJ></entrega>',f'<det><autXML><CNPJ>{TAX}</CNPJ></autXML></det>']:
+            with self.assertRaises(ConnectorError):document_metadata(full_invoice(extra),'procNFe_v4.00.xsd',TAX)
+        direct=document_metadata(full_invoice(recipient=TAX),'procNFe_v4.00.xsd',TAX)
+        self.assertEqual(direct['accounting_scope'],'selected-company');self.assertEqual(direct['access_roles'],['recipient'])
+
 
 @unittest.skipUnless(FISCAL_DEPS,'Instale .[fiscal] para testar a aquisicao fiscal opcional.')
 class FiscalQueueTests(unittest.TestCase):
@@ -207,6 +233,27 @@ class FiscalQueueTests(unittest.TestCase):
         self.assertLess(len(json.dumps(first).encode()),200*1024)
         self.assertEqual(self.service.snapshot({**scope,'period_from':'2026-02-01','period_to':'2026-02-28'})['documents'],[])
         with self.assertRaises(ConnectorError):self.service.snapshot({**scope,'before_nsu':'../other'})
+
+    def test_failed_validation_retains_cache_and_reprocesses_without_network_or_shorter_cooldown(self):
+        job=self.service.enqueue(self.payload)
+        with patch('pari_core.fiscal.document_metadata',side_effect=ConnectorError(code='FISCAL_DOCUMENT_COMPANY_MISMATCH')):
+            self.assertEqual(self.service.run({'id':job['id']})['state'],'blocked')
+        row=self.db.execute('SELECT * FROM fiscal_jobs WHERE id=?',(job['id'],)).fetchone();self.assertTrue(row['response_id']);self.assertTrue(row['response_sha256'])
+        before=self.db.execute('SELECT next_allowed FROM fiscal_cursors').fetchone()[0]
+        result=self.service.reprocess({'id':job['id']});self.assertEqual(result['state'],'succeeded');self.assertEqual(self.calls,1)
+        self.assertEqual(self.db.execute('SELECT next_allowed FROM fiscal_cursors').fetchone()[0],before)
+        self.assertIsNone(self.db.execute('SELECT error_code FROM fiscal_jobs WHERE id=?',(job['id'],)).fetchone()[0])
+        self.assertEqual(self.service.reprocess({'id':job['id']})['state'],'succeeded');self.assertEqual(self.calls,1)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM fiscal_documents').fetchone()[0],1)
+
+    def test_cache_reprocess_checks_eligibility_digest_and_cursor(self):
+        job=self.service.enqueue(self.payload)
+        with patch('pari_core.fiscal.document_metadata',side_effect=ConnectorError(code='FISCAL_DOCUMENT_INVALID')):self.service.run({'id':job['id']})
+        self.active=False;self.assertEqual(self.service.reprocess({'id':job['id']})['error_code'],'CURRENT_COMPANY_ELIGIBILITY_REQUIRED')
+        self.active=True
+        cache=next((self.root/'FiscalIncoming').glob('*.json'));cache.write_text('tampered')
+        self.assertEqual(self.service.reprocess({'id':job['id']})['error_code'],'FISCAL_HANDOFF_INVALID')
+        self.assertEqual(self.calls,1);self.assertEqual(self.db.execute('SELECT COUNT(*) FROM fiscal_documents').fetchone()[0],0)
 
 
 if __name__=='__main__':unittest.main()

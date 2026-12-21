@@ -147,41 +147,54 @@ class FiscalService:
                 'period_complete': False, 'coverage': 'not-queried' if not cursor else 'partial-distribution',
                 'limit': 200, 'limited': len(rows)>200, 'next_cursor':documents[-1]['nsu'] if len(rows)>200 else None}
 
-    def run(self, payload):
+    def reprocess(self,payload):
+        return self.run(payload,from_cache=True)
+
+    def run(self, payload, *, from_cache=False):
         self.keys(payload, {'id'})
         job = self.db.execute('SELECT * FROM fiscal_jobs WHERE id=?', (payload['id'],)).fetchone()
         if not job:
             raise ConnectorError(code='FISCAL_JOB_NOT_FOUND')
         job = dict(job)
-        if job['state'] != 'queued':
+        if from_cache and job['state'] in {'blocked','interrupted'}:
+            if not job['response_id'] or not job['response_sha256']:
+                raise ConnectorError(code='FISCAL_CACHED_RESPONSE_REQUIRED')
+        elif job['state'] != 'queued' or from_cache:
             return {'id': job['id'], 'state': job['state']}
         try:
             company = self.scope(job)
         except ConnectorError as error:
-            self.db.execute("UPDATE fiscal_jobs SET state='blocked',error_code=?,updated_at=? WHERE id=? AND state='queued'",(error.code,timestamp(),job['id']))
+            self.db.execute("UPDATE fiscal_jobs SET state='blocked',error_code=?,updated_at=? WHERE id=? AND state=?",(error.code,timestamp(),job['id'],job['state']))
             return {'id':job['id'],'state':'blocked','error_code':error.code}
         if company['tax_id'] != job['tax_id']:
             raise ConnectorError(code='FISCAL_COMPANY_CHANGED')
         self.db.execute('BEGIN IMMEDIATE')
         try:
-            claimed = self.db.execute("UPDATE fiscal_jobs SET state='running',updated_at=? WHERE id=? AND state='queued'", (timestamp(), job['id'])).rowcount
+            claimed = self.db.execute("UPDATE fiscal_jobs SET state='running',updated_at=? WHERE id=? AND state=?", (timestamp(), job['id'],job['state'])).rowcount
             if not claimed:
                 raise ConnectorError(code='FISCAL_JOB_ALREADY_RUNNING')
             cursor = self.db.execute('SELECT * FROM fiscal_cursors WHERE tax_id=?', (job['tax_id'],)).fetchone()
-            if cursor['next_allowed'] > timestamp() or cursor['last_nsu'] != job['nsu']:
+            if (not from_cache and cursor['next_allowed'] > timestamp()) or cursor['last_nsu'] != job['nsu']:
                 raise ConnectorError(code='FISCAL_COOLDOWN_ACTIVE')
             # Uma falha de rede pode ter consumido a consulta: nunca repetir automaticamente.
-            cooldown = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-            self.db.execute('UPDATE fiscal_cursors SET next_allowed=? WHERE tax_id=?', (cooldown, job['tax_id']))
+            cooldown = cursor['next_allowed'] if from_cache else (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+            if not from_cache:
+                self.db.execute('UPDATE fiscal_cursors SET next_allowed=? WHERE tax_id=?', (cooldown, job['tax_id']))
             self.db.execute('COMMIT')
         except Exception:
             self.db.execute('ROLLBACK')
             raise
         try:
-            if self.transport is None:
-                raise ConnectorError(code='FISCAL_HOST_REQUIRED')
-            handoff = self.transport.fiscal_call({'source_instance_id':job['source_instance_id'],'company_code':job['company_code'],
-                'tax_id':job['tax_id'],'nsu':job['nsu']})
+            if from_cache:
+                if not re.fullmatch(r'[a-f0-9-]{36}',job['response_id']):
+                    raise ConnectorError(code='FISCAL_HANDOFF_INVALID')
+                cached=self.directory/'FiscalIncoming'/(job['response_id']+'.json')
+                handoff={'id':job['response_id'],'sha256':job['response_sha256'],'size':cached.lstat().st_size}
+            else:
+                if self.transport is None:
+                    raise ConnectorError(code='FISCAL_HOST_REQUIRED')
+                handoff = self.transport.fiscal_call({'source_instance_id':job['source_instance_id'],'company_code':job['company_code'],
+                    'tax_id':job['tax_id'],'nsu':job['nsu']})
             if set(handoff) != {'id','sha256','size'} or not re.fullmatch(r'[a-f0-9-]{36}', handoff['id']) or type(handoff['size']) is not int or not 0 < handoff['size'] <= 12 * 1024 * 1024:
                 raise ConnectorError(code='FISCAL_HANDOFF_INVALID')
             incoming = self.directory/'FiscalIncoming'/(handoff['id']+'.json')
@@ -189,11 +202,17 @@ class FiscalService:
             stat = incoming.lstat()
             if incoming.is_symlink() or not incoming.is_file() or stat.st_nlink != 1 or stat.st_size != handoff['size']:
                 raise ConnectorError(code='FISCAL_HANDOFF_INVALID')
-            content = incoming.read_bytes()
+            with incoming.open('rb') as source:
+                content = source.read(12*1024*1024+1)
+            if len(content)!=handoff['size']:
+                raise ConnectorError(code='FISCAL_HANDOFF_INVALID')
             if hashlib.sha256(content).hexdigest() != handoff['sha256']:
                 raise ConnectorError(code='FISCAL_HANDOFF_INVALID')
+            self.db.execute("UPDATE fiscal_jobs SET response_id=?,response_sha256=? WHERE id=? AND state='running'",(handoff['id'],handoff['sha256'],job['id']))
             result = json.loads(content)
             status = result.get('status')
+            if from_cache and status not in {'137','138'}:
+                raise ConnectorError(code='FISCAL_CACHE_NOT_REPROCESSABLE')
             if status not in {'137','138','656'} or not isinstance(result.get('documents'),list) or len(result['documents']) > 50:
                 raise ConnectorError(code='FISCAL_UPSTREAM_REJECTED')
             last, maximum = result.get('last_nsu'), result.get('max_nsu')
@@ -233,13 +252,13 @@ class FiscalService:
                     row = self.db.execute('SELECT id FROM fiscal_documents WHERE tax_id=? AND sha256=?',(job['tax_id'],digest)).fetchone()
                     self.db.execute('INSERT OR IGNORE INTO fiscal_document_sources VALUES(?,?,?)',(row['id'],job['id'],timestamp()))
                 if status in {'137','138'}:
-                    next_allowed = timestamp() if status == '138' and last < maximum else cooldown
+                    next_allowed = timestamp() if not from_cache and status == '138' and last < maximum else cooldown
                     self.db.execute('UPDATE fiscal_cursors SET last_nsu=?,max_nsu=?,next_allowed=? WHERE tax_id=?',(last,maximum,next_allowed,job['tax_id']))
                 elif status=='656' and isinstance(last,str) and re.fullmatch(r'\d{15}',last) and last>job['nsu']:
                     self.db.execute('UPDATE fiscal_cursors SET server_nsu=? WHERE tax_id=?',(last,job['tax_id']))
                 state = 'cooldown' if status == '656' else 'succeeded'
-                self.db.execute('UPDATE fiscal_jobs SET state=?,status_code=?,updated_at=?,response_id=?,response_sha256=? WHERE id=?',(state,status,timestamp(),handoff['id'],handoff['sha256'],job['id']))
-                self.audit('fiscal.collection.result',job['id'],status)
+                self.db.execute('UPDATE fiscal_jobs SET state=?,status_code=?,error_code=NULL,updated_at=?,response_id=?,response_sha256=? WHERE id=?',(state,status,timestamp(),handoff['id'],handoff['sha256'],job['id']))
+                self.audit('fiscal.cache.reprocessed' if from_cache else 'fiscal.collection.result',job['id'],status)
                 self.db.execute('COMMIT')
             except Exception:
                 self.db.execute('ROLLBACK'); raise

@@ -556,7 +556,7 @@ class LocalApplication:
                 if operation=='fiscal.company':
                     exact_keys(payload,{'source_instance_id','company_code'})
                     return self.fiscal_company(payload['source_instance_id'],payload['company_code'])
-                methods={'fiscal.queue':self.fiscal.enqueue,'fiscal.snapshot':self.fiscal.snapshot,'fiscal.run':self.fiscal.run,'fiscal.document.file':self.fiscal.document_file,'fiscal.cursor.adopt':self.fiscal.adopt_server_cursor}
+                methods={'fiscal.queue':self.fiscal.enqueue,'fiscal.snapshot':self.fiscal.snapshot,'fiscal.run':self.fiscal.run,'fiscal.reprocess':self.fiscal.reprocess,'fiscal.document.file':self.fiscal.document_file,'fiscal.cursor.adopt':self.fiscal.adopt_server_cursor}
                 if operation not in methods: raise AppError('Operação fiscal indisponível.')
                 return methods[operation](payload)
             except ConnectorError as error:

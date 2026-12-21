@@ -101,6 +101,7 @@ def main():
     parser.add_argument('--output-job',action='store_true',help='A tarefa indicada pertence à fila de saída.')
     parser.add_argument('--index-job',action='store_true',help='A tarefa indicada atualiza o índice de metadados.')
     parser.add_argument('--fiscal-job',help='Executar uma consulta fiscal já autorizada e registrada.')
+    parser.add_argument('--fiscal-reprocess',action='store_true',help='Reprocessar apenas a resposta privada já vinculada à tarefa.')
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
@@ -108,7 +109,7 @@ def main():
     try:
         if args.fiscal_job:
             try:
-                result=application.dispatch('fiscal.run',{'id':args.fiscal_job})
+                result=application.dispatch('fiscal.reprocess' if args.fiscal_reprocess else 'fiscal.run',{'id':args.fiscal_job})
                 print(json.dumps({'ok':True,'data':result},ensure_ascii=False))
             except Exception:
                 print(json.dumps({'ok':False,'error':'Consulte o estado da fila fiscal.'},ensure_ascii=False))

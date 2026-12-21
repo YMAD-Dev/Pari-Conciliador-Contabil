@@ -72,6 +72,7 @@ async function handle(operation, payload) {
   if(operation==='fiscal.status' && keysMatch(payload,[]))return fiscal.status();
   if(operation==='fiscal.certificate.revoke' && keysMatch(payload,['id']))return fiscal.revoke(payload.id);
   if(operation==='fiscal.start' && keysMatch(payload,['id']))return engine.startFiscalJob(payload.id);
+  if(operation==='fiscal.reprocess.start' && keysMatch(payload,['id']))return engine.startFiscalJob(payload.id,true);
   if(operation==='fiscal.certificate.select') {
     try {
       if(!keysMatch(payload,['source_instance_id','company_code','uf','password','use_workbook','workbook_password','sheet','identity_column','password_column']))throw new Error('FISCAL_REQUEST_INVALID');

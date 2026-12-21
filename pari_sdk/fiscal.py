@@ -30,11 +30,21 @@ def document_metadata(xml: bytes, schema: str, tax_id: str) -> dict:
             raise ValueError()
         # Resumos e eventos distribuídos não contêm necessariamente o destinatário.
         # A atribuição nesses casos deriva do canal autenticado e fica explícita.
+        access_roles = []
+        business_parties = {}
+        accounting_scope = 'unverified'
         if local == 'nfeProc':
-            owner_parties = {root.findtext('n:NFe/n:infNFe/n:emit/n:CNPJ', namespaces=NS),
-                             root.findtext('n:NFe/n:infNFe/n:dest/n:CNPJ', namespaces=NS)}
-            if tax_id not in owner_parties:
+            business_parties = {role:(root.findtext(path+'/n:CNPJ',namespaces=NS) or root.findtext(path+'/n:CPF',namespaces=NS)) for role,path in {
+                'issuer':'n:NFe/n:infNFe/n:emit',
+                'recipient':'n:NFe/n:infNFe/n:dest'}.items()}
+            access_roles = [role for role,identity in business_parties.items() if identity==tax_id]
+            if root.findtext('n:NFe/n:infNFe/n:transp/n:transporta/n:CNPJ',namespaces=NS)==tax_id:
+                access_roles.append('carrier')
+            if any(item.text==tax_id for item in root.findall('n:NFe/n:infNFe/n:autXML/n:CNPJ',NS)):
+                access_roles.append('authorized-xml')
+            if not access_roles:
                 raise ConnectorError(code='FISCAL_DOCUMENT_COMPANY_MISMATCH')
+            accounting_scope = 'selected-company' if any(role in access_roles for role in ['issuer','recipient']) else 'third-party-access-only'
         issued = root.findtext('.//n:dhEmi', namespaces=NS) or root.findtext('.//n:dhEvento', namespaces=NS)
         issued_on = datetime.fromisoformat(issued.replace('Z', '+00:00')).date().isoformat() if issued else None
         total = root.findtext('.//n:ICMSTot/n:vNF', namespaces=NS) or root.findtext('n:vNF', namespaces=NS)
@@ -49,7 +59,8 @@ def document_metadata(xml: bytes, schema: str, tax_id: str) -> dict:
             if minor > 9007199254740991:
                 raise ValueError()  # O renderer não pode arredondar centavos ao decodificar JSON.
         return {'fiscal_key': key, 'kind': SCHEMAS[schema], 'issued_on': issued_on, 'total_minor': minor,
-                'identity_state': 'xml-party-match' if local == 'nfeProc' else 'authenticated-distribution',
+                'identity_state': ('xml-party-match' if accounting_scope=='selected-company' else 'xml-access-role-match') if local=='nfeProc' else 'authenticated-distribution',
+                'access_roles':access_roles,'business_parties':business_parties,'accounting_scope':accounting_scope,
                 'signature_state': 'unverified', 'accounting_state': 'not-reconciled'}
     except ConnectorError:
         raise

@@ -18,7 +18,7 @@ const core=path.resolve(__dirname,'../../..');const release=path.resolve(process
     await page.getByRole('button',{name:'Documentos fiscais',exact:true}).click();
     await page.getByLabel('Empresa da consulta fiscal').selectOption('42');
     const status=await page.evaluate(()=>window.pari.invoke('fiscal.status'));assert.equal(status.ok,true);assert.equal(status.data.runtime_available,true);
-    for(const operation of ['fiscal.collect','fiscal.run','fiscal.company','fiscal.document.file'])assert.equal((await page.evaluate(op=>window.pari.invoke(op,{}),operation)).ok,false);
+    for(const operation of ['fiscal.collect','fiscal.run','fiscal.reprocess','fiscal.company','fiscal.document.file'])assert.equal((await page.evaluate(op=>window.pari.invoke(op,{}),operation)).ok,false);
     await page.getByRole('button',{name:'Vincular certificado A1'}).click();
     await page.getByRole('checkbox',{name:'Buscar a senha do certificado em uma planilha'}).check();
     await page.getByLabel('Senha de abertura da planilha (se houver)').fill('synthetic-known-workbook-password');
@@ -32,15 +32,15 @@ const core=path.resolve(__dirname,'../../..');const release=path.resolve(process
       const {FiscalHost}=load(path.join(app.getAppPath(),'desktop/fiscal.cjs'));
       FiscalHost.prototype.collect=async function(payload){
         if(payload.tax_id!=='04252011000110')throw Error('SYNTHETIC_SCOPE_ONLY');
-        const xml='<resNFe xmlns="http://www.portalfiscal.inf.br/nfe"><chNFe>'+'35'+'1'.repeat(42)+'</chNFe><CNPJ>04252011000110</CNPJ><dhEmi>'+new Date().toISOString()+'</dhEmi><vNF>123.45</vNF></resNFe>';
-        const content=Buffer.from(JSON.stringify({status:'138',last_nsu:'000000000000001',max_nsu:'000000000000001',documents:[{nsu:'000000000000001',schema:'resNFe_v1.01.xsd',xml}]}));
+        const xml='<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe'+'35'+'1'.repeat(42)+'"><ide><dhEmi>'+new Date().toISOString()+'</dhEmi></ide><emit><CNPJ>11111111000191</CNPJ></emit><dest><CNPJ>22222222000191</CNPJ></dest><autXML><CNPJ>04252011000110</CNPJ></autXML><total><ICMSTot><vNF>123.45</vNF></ICMSTot></total></infNFe></NFe></nfeProc>';
+        const content=Buffer.from(JSON.stringify({status:'138',last_nsu:'000000000000001',max_nsu:'000000000000001',documents:[{nsu:'000000000000001',schema:'procNFe_v4.00.xsd',xml}]}));
         const id=randomUUID();await fs.mkdir(path.join(this.directory,'FiscalIncoming'),{recursive:true});await fs.writeFile(path.join(this.directory,'FiscalIncoming',id+'.json'),content,{flag:'wx'});
         return {id,sha256:createHash('sha256').update(content).digest('hex'),size:content.length};
       };
     });
     await page.getByRole('checkbox',{name:'Tenho autorização para consultar os documentos fiscais desta empresa na SEFAZ.'}).check();
     await page.getByRole('button',{name:'Consultar próximo lote'}).click();
-    await expect(page.getByRole('cell',{name:'Resumo NF-e',exact:true})).toBeVisible({timeout:30000});
+    await expect(page.getByRole('cell',{name:'Documento de terceiros',exact:true})).toBeVisible({timeout:30000});
     await expect(page.getByText('Cobertura do período: ainda não comprovada.',{exact:false})).toBeVisible();
     const target=path.join(scratch,'exported.xml');await app.evaluate(({dialog},target)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:target});},target);
     await page.getByRole('button',{name:'Exportar XML',exact:true}).click();await expect(page.getByText('Cópia do XML exportada.')).toBeVisible();

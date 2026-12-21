@@ -96,11 +96,11 @@ class EngineBridge {
     return { started: true };
   }
 
-  async startFiscalJob(id) {
+  async startFiscalJob(id, reprocess=false) {
     if(!/^[a-f0-9-]{36}$/.test(id)||this.workers.size>=2)throw new Error('Aguarde a conclusão das tarefas em andamento.');
     if(this.workers.has(id))return {started:true};
     const options=this.workerOptions;
-    const child=spawn(options.executable,[...options.args,'--fiscal-job',id],{cwd:options.cwd,env:options.env,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
+    const child=spawn(options.executable,[...options.args,'--fiscal-job',id,...(reprocess?['--fiscal-reprocess']:[])],{cwd:options.cwd,env:options.env,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
     child.stderr.on('data',()=>{});
     const timer=setTimeout(()=>child.kill(),95000);
     let bytes=0;
