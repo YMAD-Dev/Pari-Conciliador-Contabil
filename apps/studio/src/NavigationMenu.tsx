@@ -9,14 +9,14 @@ export default function NavigationMenu<T extends string>({items,active,onNavigat
  const [compact,setCompact]=useState(()=>window.matchMedia('(max-width: 800px)').matches);
  const [expanded,setExpanded]=useState(()=>!window.matchMedia('(max-width: 800px)').matches);
  const root=useRef<HTMLElement>(null);const toggle=useRef<HTMLButtonElement>(null);
- const last=useRef(0);const collapsedAt=useRef(0);
+ const last=useRef(0);const collapsedAt=useRef(0);const automaticCollapse=useRef(false);
  useEffect(()=>{
   const media=window.matchMedia('(max-width: 800px)');
-  const resize=()=>{if(media.matches&&root.current?.contains(document.activeElement))toggle.current?.focus();setCompact(media.matches);setExpanded(!media.matches);};
+  const resize=()=>{automaticCollapse.current=false;if(media.matches&&root.current?.contains(document.activeElement))toggle.current?.focus({preventScroll:true});setCompact(media.matches);setExpanded(!media.matches);};
   media.addEventListener('change',resize);return()=>media.removeEventListener('change',resize);
  },[]);
  useEffect(()=>{
-  setExpanded(!compact);last.current=0;collapsedAt.current=0;
+  setExpanded(!compact);last.current=0;collapsedAt.current=0;automaticCollapse.current=false;
  },[active,compact]);
  useEffect(()=>{
   function scroll(event:Event){
@@ -24,16 +24,16 @@ export default function NavigationMenu<T extends string>({items,active,onNavigat
    if(target instanceof Element&&root.current?.contains(target))return;
    const y=target instanceof HTMLElement?target.scrollTop:window.scrollY;
    if(y>last.current&&y>150&&expanded&&!root.current?.contains(document.activeElement)){
-    collapsedAt.current=y;setExpanded(false);
-   }else if(!compact&&!expanded&&y<last.current&&collapsedAt.current-y>80)setExpanded(true);
+    collapsedAt.current=y;automaticCollapse.current=true;setExpanded(false);
+   }else if(!compact&&!expanded&&automaticCollapse.current&&y<last.current&&collapsedAt.current-y>80){automaticCollapse.current=false;setExpanded(true);}
    last.current=y;
   }
   window.addEventListener('scroll',scroll,{capture:true,passive:true});
   return()=>window.removeEventListener('scroll',scroll,true);
  },[expanded,compact]);
- function collapse(){setExpanded(false);toggle.current?.focus();}
+ function collapse(){automaticCollapse.current=false;setExpanded(false);toggle.current?.focus({preventScroll:true});}
  return <nav ref={root} className={`navigation-capsule ${expanded?'is-expanded':'is-collapsed'}`} aria-label="Navegação principal" onKeyDown={event=>{if(event.key==='Escape'&&expanded){event.preventDefault();collapse();}}}>
-  <button ref={toggle} className="navigation-toggle" aria-label={expanded?'Recolher navegação':'Abrir navegação'} aria-expanded={expanded} aria-controls="pari-navigation-items" title={expanded?'Recolher navegação':'Abrir navegação'} onClick={()=>expanded?collapse():setExpanded(true)}>
+  <button ref={toggle} className="navigation-toggle" aria-label={expanded?'Recolher navegação':'Abrir navegação'} aria-expanded={expanded} aria-controls="pari-navigation-items" title={expanded?'Recolher navegação':'Abrir navegação'} onClick={()=>{automaticCollapse.current=false;if(expanded)collapse();else setExpanded(true);}}>
    {expanded?<Navigation size={20} aria-hidden="true"/>:<Menu size={20} aria-hidden="true"/>}
   </button>
   <div id="pari-navigation-items" className="navigation-items" hidden={!expanded}>

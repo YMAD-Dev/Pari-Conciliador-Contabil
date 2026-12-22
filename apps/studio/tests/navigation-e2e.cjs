@@ -13,13 +13,20 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
    await expect(menu.getByRole('button',{name,exact:true})).toHaveAttribute('aria-current','page');await expect(menu).toHaveCount(1);
    await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();await expect(page.locator('.sidebar,.topbar')).toHaveCount(0);
   }
-  await menu.getByRole('button',{name:'Recolher navegação'}).click();
+  await page.locator('main').evaluate(el=>{el.style.minHeight='2400px';el.focus();});
+  await page.evaluate(()=>window.scrollTo(0,400));
+  const opener=menu.getByRole('button',{name:'Abrir navegação'});await expect(opener).toBeVisible();
+  await opener.click();await menu.getByRole('button',{name:'Integrações'}).focus();await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();await page.evaluate(()=>window.scrollTo(0,280));
+  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(280);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await expect(opener).toBeFocused();await expect(opener).toHaveAttribute('aria-expanded','false');
   await expect(menu.getByRole('button',{name:'Integrações'})).toHaveCount(0);
   await page.keyboard.press('Enter');await expect(menu.getByRole('button',{name:'Integrações'})).toBeVisible();
   await page.screenshot({path:path.join(scratch,'navigation-native.png'),fullPage:false});
   await menu.getByRole('button',{name:'Conciliações',exact:true}).click();
   const canvas=await page.locator('.workflow-canvas').boundingBox();assert.equal(canvas.x,0);assert.equal(canvas.y,0);
   await expect(menu).toBeVisible();await page.screenshot({path:path.join(scratch,'navigation-workflow-native.png'),fullPage:false});
-  console.log(JSON.stringify({status:'PASS',synthetic:true,packaged:true,seven_pages:true,single_navigation:true,old_menus_removed:true,keyboard_expand:true,workflow_full_viewport:true,scratch}));
+  console.log(JSON.stringify({status:'PASS',synthetic:true,packaged:true,seven_pages:true,single_navigation:true,old_menus_removed:true,keyboard_expand:true,manual_collapse_survives_upward_scroll:true,workflow_full_viewport:true,scratch}));
  }catch(error){if(page)await page.screenshot({path:path.join(scratch,'failure.png'),fullPage:true}).catch(()=>{});console.error('E2E_SCRATCH='+scratch);throw error;}finally{if(app)await app.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

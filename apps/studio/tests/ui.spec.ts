@@ -519,6 +519,22 @@ test('menu de referência é único em todas as telas e recolhe com scroll, Esca
   await expect(page.locator('main')).toBeFocused();
 });
 
+test('recolhimento manual do menu prevalece sobre retorno pendente da rolagem',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  const menu=page.getByRole('navigation',{name:'Navegação principal'});
+  await page.locator('main').evaluate(el=>{el.style.minHeight='2400px';el.focus();});
+  await page.evaluate(()=>window.scrollTo(0,400));
+  const opener=menu.getByRole('button',{name:'Abrir navegação'});await expect(opener).toBeVisible();
+  await opener.click();await menu.getByRole('button',{name:'Integrações'}).focus();await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  // A later upward scroll must not override an explicit keyboard decision.
+  await page.evaluate(()=>window.scrollTo(0,280));
+  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(280);
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await expect(opener).toBeFocused();await expect(opener).toHaveAttribute('aria-expanded','false');
+  await expect(menu.getByRole('button',{name:'Integrações'})).toHaveCount(0);
+});
+
 test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
