@@ -283,7 +283,11 @@ class FolderDiscovery:
             selected=[c for c in candidates if c['id'] in p['candidate_ids']]
             if not selected or len(selected)!=len(p['candidate_ids']) or any(self._conflict(run,node,c['folder_id']) for c in selected):raise ValueError('Escolha pastas disponíveis desta busca.')
         elif p['candidate_ids']:raise ValueError('Seleção inválida.')
-        if p['action']=='absent' and row['state'] not in {'not_found','choose'}:raise ValueError('A busca ainda não foi concluída.')
+        if p['action']=='absent':
+            # An explicit owner declaration may stop a healthy search early.
+            # Access failures still cannot be presented as confirmed absence.
+            if row['state'] not in {'not_found','choose','searching'} or json.loads(row['checkpoint_json']).get('errors'):
+                raise ValueError('A busca está incompleta por falha de acesso; revise a fonte.')
         self.db.execute('UPDATE repository_folder_searches SET decision_json=? WHERE node_id=?',(json.dumps({'action':p['action'],'candidate_ids':p['candidate_ids'],'automatic':False}),node['id']))
         return {'saved':True}
 

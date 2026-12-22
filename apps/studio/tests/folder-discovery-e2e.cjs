@@ -24,7 +24,7 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   await expect.poll(async()=>(await node('Arquivo de empresas'))?.state,{timeout:90000}).toBe('succeeded');
   await page.getByRole('button',{name:'Fechar detalhes'}).click();await page.getByRole('button',{name:/Fonte vazia/}).click();
   await expect(inspector.getByRole('button',{name:'Confirmar ausência nesta fonte'})).toBeDisabled();
-  await inspector.getByRole('checkbox',{name:/Confirmo que esta empresa/}).check();await inspector.getByRole('button',{name:'Confirmar ausência nesta fonte'}).click();
+  await inspector.getByRole('checkbox',{name:/Confirmo:/}).check();await inspector.getByRole('button',{name:'Confirmar ausência nesta fonte'}).click();
   await expect.poll(async()=>(await node('Fonte vazia'))?.discovery?.state,{timeout:30000}).toBe('absent');
   await expect.poll(async()=>(await snapshot()).selected.state,{timeout:90000}).toBe('needs_attention');
   const final=await snapshot();const scope={source_instance_id:final.selected.request.source_instance_id,company_code:'42'};

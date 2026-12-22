@@ -30,6 +30,17 @@ class FolderDiscoveryTests(unittest.TestCase):
         return self.flow.discovery.decide({'id':identifier,'node_id':node['id'],'search_id':node['discovery']['id'],'action':action,'candidate_ids':ids or []})
     def mappings(self):return self.app.repository_index.mappings({'id':self.repo['id']})['mappings']
 
+    def test_explicit_absence_can_stop_a_healthy_search_before_reading_more_folders(self):
+        for i in range(3):(self.input/str(i)).mkdir()
+        identifier=self.create()
+        for _ in range(15):
+            self.flow.tick({'id':identifier})
+            if self.node(identifier)['discovery']:break
+        self.assertEqual(self.node(identifier)['discovery']['state'],'searching')
+        self.choose(identifier,'absent');self.finish(identifier)
+        self.assertEqual(self.node(identifier)['discovery']['state'],'absent')
+        self.assertNotEqual(self.flow.row(identifier)['state'],'completed')
+
     def test_normalizes_accents_legal_suffixes_prefix_numbers_and_similar_spelling(self):
         self.assertTrue(similar('001 - Horizonte Remoções','HORIZONTE REMOCOES LEVES E PESADAS LTDA'))
         self.assertTrue(similar('Horizonte Remocoess','Horizonte Remocoes Ltda'))

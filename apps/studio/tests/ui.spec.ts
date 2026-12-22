@@ -344,24 +344,43 @@ test('canvas mostra estados reais e abre detalhes por teclado sem declarar conci
   await page.getByRole('button',{name:/Validar conciliação/}).click();await expectAccessible(page);
 });
 
-for(const discoveryState of ['choose','not_found','incomplete'])test(`descoberta de pasta ${discoveryState} apresenta confirmação contextual acessível`,async({page})=>{
+test('pipeline anima somente atividade real e respeita redução de movimento',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.evaluate(()=>{
+    const r={id:'visual',company_name:'Horizonte Serviços',state:'running',revision:8,request:{source_instance_id:'source',company_code:'42',years:[2025,2026]}};
+    const n=(id:string,kind:string,label:string,state:string,x:number,y:number,deps:string[])=>({id,kind,label,state,x,y,dependencies:deps,source_id:null,message:'Consultando documentos autorizados.',next_allowed:null,progress:kind==='repository'?{documents:32}:{}});
+    (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes:[n('scope','scope','Empresa e autorização','succeeded',0,120,[]),n('book','accounting','Alterdata','succeeded',300,0,['scope']),n('repo','repository','Documentos da rede','running',300,120,['scope']),n('nibo','financial','Nibo Contador','succeeded',300,240,['scope']),n('engine','engine','Conferir evidências','queued',600,120,['book','repo','nibo']),n('validate','validation','Validar conciliação','queued',900,120,['engine']),n('report','report','Relatório auditável','queued',1200,120,['validate'])],events:[]};
+  });
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();
+  await expect(page.locator('.workflow-beam-pulse')).toHaveCount(2);
+  await expect(page.locator('.pipeline-footer')).toContainText('32');await expectAccessible(page);
+  await page.screenshot({path:'test-results/pipeline-desktop.png',fullPage:true});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(page.locator('.workflow-beam-pulse').first()).toHaveCSS('animation-name','none');
+  await page.evaluate(()=>{const v=(window as unknown as {__workflowFixture:{selected:{state:string}}}).__workflowFixture;v.selected.state='paused';(window as unknown as Record<string,unknown>).__workflowFixture=structuredClone(v);});
+  await expect(page.locator('.workflow-beam-pulse')).toHaveCount(0);
+});
+
+for(const discoveryState of ['choose','not_found','incomplete','searching'])test(`descoberta de pasta ${discoveryState} apresenta confirmação contextual acessível`,async({page})=>{
   await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
   await page.evaluate(state=>{
     const r={id:'synthetic-search',company_name:'Horizonte Remoções',state:'needs_attention',revision:1,request:{source_instance_id:'source',company_code:'42',years:[2025]}};
     const candidates=state==='choose'?[{id:'a',name:'Horizonte Remoções Matriz',location:'Matriz',reasons:['Nome compatível com a empresa'],conflict:false},{id:'b',name:'Horizonte Remoções Filial',location:'Filial',reasons:['Nome compatível com a empresa'],conflict:false}]:[];
     (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes:[{id:'repo',kind:'repository',label:'Documentos da empresa',state:'needs_attention',x:0,y:100,dependencies:[],source_id:'repository',message:'Confirme a localização.',next_allowed:null,progress:{},discovery:{id:'search',state,decision_pending:false,pages:2,folders:3,documents:0,errors:state==='incomplete'?['Uma parte da fonte não pôde ser pesquisada.']:[],candidates}}],events:[]};
   },discoveryState);
-  await page.getByRole('button',{name:'Conciliações',exact:true}).click();await page.getByRole('button',{name:'1 confirmação',exact:true}).click();
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();
+  if(discoveryState==='searching')await page.locator('.react-flow__node[data-id="repo"]').click();
+  else await page.getByRole('button',{name:'1 confirmação',exact:true}).click();
   const panel=page.getByRole('region',{name:'Localização da pasta da empresa'});
-  await expect(panel).toBeVisible();await expectAccessible(page);
+  await expect(panel).toBeVisible();await expect(panel.locator('.discovery-context')).toContainText('Horizonte Remoções');await expect(panel.locator('.discovery-context')).toContainText('Documentos da empresa');await expectAccessible(page);
   if(discoveryState==='choose'){
     await expect(panel.getByRole('button',{name:'Usar pastas selecionadas'})).toBeDisabled();
     await panel.getByRole('checkbox',{name:/Horizonte Remoções Matriz/}).check();
     await panel.getByRole('button',{name:'Usar pastas selecionadas'}).click();
     await expect.poll(()=>page.evaluate(()=>(window as unknown as {__folderDecision:{action:string}}).__folderDecision?.action)).toBe('select');
-  }else if(discoveryState==='not_found'){
+  }else if(['not_found','searching'].includes(discoveryState)){
     await expect(panel.getByRole('button',{name:'Confirmar ausência nesta fonte'})).toBeDisabled();
-    await panel.getByRole('checkbox',{name:/Confirmo que esta empresa/}).check();
+    await panel.getByRole('checkbox',{name:/Confirmo: Horizonte/}).check();
     await panel.getByRole('button',{name:'Confirmar ausência nesta fonte'}).click();
     await expect.poll(()=>page.evaluate(()=>(window as unknown as {__folderDecision:{action:string}}).__folderDecision?.action)).toBe('absent');
   }else await expect(panel.getByRole('button',{name:'Confirmar ausência nesta fonte'})).toHaveCount(0);

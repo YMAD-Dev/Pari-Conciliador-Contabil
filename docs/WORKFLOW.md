@@ -2,7 +2,7 @@
 
 Em **Conciliações → Nova automação**, escolha uma empresa ativa e os exercícios. O canvas acompanha as etapas executadas pelo coordenador local. Clique em um nó para consultar progresso, impedimentos, evidências e relatório. A opção **Lista** oferece as mesmas ações e é a visualização inicial em telas pequenas.
 
-![Automação com dados exclusivamente sintéticos](images/sprint06-workflow.png)
+![Automação com dados exclusivamente sintéticos](images/workflow-pipeline.png)
 
 ```mermaid
 flowchart LR
@@ -19,6 +19,10 @@ flowchart LR
 ```
 
 ## Preparar as fontes
+
+O painel de fluxo usa conexões arredondadas e pulsos inspirados nas referências visuais **AI Agent Pipeline** e **Animated Beam** fornecidas ao projeto. Os pulsos representam etapas em execução e param ao pausar o fluxo ou perder a atualização. A preferência do sistema por movimento reduzido substitui os pulsos por conexões estáticas. Os contadores e a atividade recente vêm da execução persistida; não há métricas simuladas no fluxo real. A lista continua disponível para teclado e telas pequenas.
+
+As confirmações de pasta mostram **Empresa** e **Fonte consultada**. Confirmar ausência no OneDrive, por exemplo, refere-se apenas à pasta dessa empresa naquele repositório configurado; não desativa Alterdata, Nibo ou rede. Quem já sabe que não há pasta pode confirmar durante uma busca sem erros, encerrando a varredura daquela fonte. Falha de acesso continua separada de ausência, e nenhuma declaração de pasta ausente aprova a conciliação financeira.
 
 1. Em **Integrações**, configure a conexão contábil, seu perfil de leitura revisado e a confirmação de atividade das empresas. O perfil é privado e depende da instalação do sistema contábil; descoberta de tabelas não substitui revisão da semântica.
 2. Em **Documentos**, adicione os repositórios. O fluxo [localiza as pastas da empresa](FOLDER_DISCOVERY.md) por nome, similares e indícios documentais: vincula uma opção compatível, pede escolha quando há alternativas e confirma ausência com você. Vínculos manuais continuam disponíveis. A coleta percorre as pastas vinculadas, inclusive subpastas e páginas. Google Drive para computador usa os arquivos disponíveis no Windows. OneDrive/SharePoint usam a autorização própria do Pari e a pasta selecionada.
