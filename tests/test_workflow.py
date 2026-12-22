@@ -25,6 +25,31 @@ class WorkflowTests(unittest.TestCase):
         self.flow=self.app.workflow
     def tearDown(self):self.app.close();self.temp.cleanup()
     def create(self):return self.flow.create({'source_instance_id':'source','company_code':'42','years':[2024,2025],'fiscal_authorized':False})['id']
+    def test_short_units_expose_activity_during_work_and_between_polls(self):
+        identifier=self.create();observed=[]
+        def execute(run,node):
+            observer=LocalApplication(self.base/'Private/Database')
+            try:observed.append(observer.workflow.snapshot({'id':identifier})['activity'])
+            finally:observer.close()
+            self.flow._update(run,node,'queued','Próximo lote do processamento.',{})
+        with patch.object(self.flow,'_execute',side_effect=execute):self.flow.tick({'id':identifier})
+        view=self.flow.snapshot({'id':identifier})
+        self.assertEqual(observed,[{'node_id':view['activity']['node_id'],'phase':'running'}])
+        self.assertEqual(view['activity']['phase'],'between_units')
+        self.assertEqual(next(n for n in view['nodes'] if n['id']==view['activity']['node_id'])['state'],'queued')
+        self.flow.action({'id':identifier,'action':'pause'})
+        self.assertIsNone(self.flow.snapshot({'id':identifier})['activity'])
+
+    def test_between_unit_activity_expires_and_does_not_highlight_blocked_work(self):
+        identifier=self.create()
+        def execute(run,node):self.flow._update(run,node,'queued','Próximo lote.',{})
+        with patch.object(self.flow,'_execute',side_effect=execute):self.flow.tick({'id':identifier})
+        active=self.flow.snapshot({'id':identifier})['activity'];self.assertIsNotNone(active)
+        stamp=(datetime.now(timezone.utc)-timedelta(seconds=30)).isoformat()
+        self.app.db.execute("UPDATE workflow_events SET created_at=? WHERE run_id=? AND state='queued'",(stamp,identifier))
+        self.assertIsNone(self.flow.snapshot({'id':identifier})['activity'])
+        self.app.db.execute("UPDATE workflow_nodes SET state='blocked' WHERE id=?",(active['node_id'],))
+        self.assertIsNone(self.flow.snapshot({'id':identifier})['activity'])
     def finish(self,identifier):
         for _ in range(50):
             state=self.flow.tick({'id':identifier})['state']

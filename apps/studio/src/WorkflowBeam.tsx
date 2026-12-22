@@ -10,9 +10,9 @@ export default function WorkflowBeam(props:EdgeProps){
  const active=props.data?.active===true;
  return <>
   <BaseEdge id={props.id} path={path} markerEnd={props.markerEnd}/>
-  {active&&!reduced&&<g className="workflow-beam-pulse" aria-hidden="true">{[0,1,2].map(i=><circle key={i} className="workflow-beam-dot" r={i===0?3:2} opacity={1-i*.22}>
+  {active&&!reduced&&<g className="workflow-beam-pulse" aria-hidden="true">{[0,1,2].map(i=><circle key={i} className="workflow-beam-dot" r={i===0?4.5:3} opacity={1-i*.22}>
    <animateMotion dur="2.4s" repeatCount="indefinite" begin={`${-i*.8}s`} path={path}/>
-   <animate attributeName="r" values="2;3.5;2" dur="1.2s" begin={`${-i*.4}s`} repeatCount="indefinite"/>
+   <animate attributeName="r" values="3;5;3" dur="1.2s" begin={`${-i*.4}s`} repeatCount="indefinite"/>
   </circle>)}</g>}
  </>;
 }

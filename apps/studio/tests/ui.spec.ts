@@ -385,6 +385,29 @@ test('pipeline anima somente atividade real e respeita redução de movimento',a
   await page.screenshot({path:'test-results/pipeline-mobile.png',fullPage:true});
 });
 
+test('lotes curtos mantêm pulsos e contorno da etapa até pausa ou expiração da atividade',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.evaluate(()=>{
+    const r={id:'short-units',company_name:'Horizonte Serviços',state:'running',revision:8,request:{source_instance_id:'source',company_code:'42',years:[2025]}};
+    const n=(id:string,kind:string,state:string,x:number,deps:string[])=>({id,kind,label:id==='engine'?'Conferir evidências':id,state,x,y:100,dependencies:deps,source_id:null,message:'Checkpoint salvo; próximo lote.',next_allowed:null,progress:{}});
+    (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes:[n('scope','scope','succeeded',0,[]),n('engine','engine','queued',320,['scope']),n('validate','validation','queued',640,['engine'])],events:[],activity:{node_id:'engine',phase:'between_units'}};
+  });
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();
+  const active=page.locator('.react-flow__node.is-active');
+  await expect(active).toHaveCount(1);await expect(active).toHaveAttribute('data-id','engine');
+  await expect(active).toHaveCSS('animation-name','none');
+  await expect.poll(()=>active.evaluate(el=>getComputedStyle(el,'::before').animationName)).toBe('workflow-active-halo');
+  const opacity=await active.evaluate(el=>getComputedStyle(el,'::before').opacity);
+  await expect.poll(()=>active.evaluate(el=>getComputedStyle(el,'::before').opacity)).not.toBe(opacity);
+  await expect(page.locator('.workflow-beam-dot')).toHaveCount(6);await expectAccessible(page);
+  await page.screenshot({path:'test-results/live-stage-pulse.png',fullPage:true});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(page.locator('.workflow-beam-dot')).toHaveCount(0);
+  await expect.poll(()=>active.evaluate(el=>getComputedStyle(el,'::before').animationName)).toBe('none');
+  await page.evaluate(()=>{const w=window as unknown as {__workflowFixture:{activity:unknown}};w.__workflowFixture.activity=null;w.__workflowFixture=structuredClone(w.__workflowFixture);});
+  await expect(page.locator('.is-active')).toHaveCount(0);
+});
+
 for(const discoveryState of ['choose','not_found','incomplete','searching'])test(`descoberta de pasta ${discoveryState} apresenta confirmação contextual acessível`,async({page})=>{
   await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
   await page.evaluate(state=>{

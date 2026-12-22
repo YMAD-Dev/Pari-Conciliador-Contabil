@@ -435,7 +435,26 @@ class WorkflowService:
                 'progress':{k:cp[k] for k in ['pages','documents','skipped_year_folders','batches','entries','processed','total','engine_id','accounting_status','bank_movements','matched_bank_movements'] if k in cp}})
             if row['kind']=='repository':nodes[-1]['discovery']=self.discovery.snapshot(row['id'])
         events=[dict(r) for r in self.db.execute('SELECT node_id,state,message,revision,created_at FROM workflow_events WHERE run_id=? ORDER BY rowid DESC LIMIT 50',(run['id'],))]
-        return {'runs':runs,'selected':next((r for r in runs if r['id']==run['id']),None),'nodes':nodes,'events':events}
+        return {'runs':runs,'selected':next((r for r in runs if r['id']==run['id']),None),'nodes':nodes,'events':events,'activity':self._activity(run,nodes,events)}
+
+    @staticmethod
+    def _activity(run,nodes,events):
+        if run['state']!='running':return None
+        clock=datetime.now(timezone.utc);by_id={n['id']:n for n in nodes}
+        leased=bool(run['lease_token'] and run['lease_until'] and datetime.fromisoformat(run['lease_until'])>clock)
+        if leased:
+            active=next((n for n in nodes if n['state']=='running'),None)
+            if active:return {'node_id':active['id'],'phase':'running'}
+        # Units can finish between two UI polls. Keep the most recent stage
+        # visibly processing across its short scheduler gap, never indefinitely.
+        recent=next((e for e in events if e['node_id'] and e['state']=='running'),None)
+        node=by_id.get(recent['node_id']) if recent else None
+        if not node or node['state']!='queued':return None
+        if not all(by_id.get(dep,{}).get('state') in SETTLED for dep in node['dependencies']):return None
+        latest=next((e for e in events if e['node_id']==node['id']),None)
+        if not latest or latest['state']!='queued':return None
+        if not 0<=(clock-datetime.fromisoformat(latest['created_at'])).total_seconds()<=8:return None
+        return {'node_id':node['id'],'phase':'between_units'}
 
     @staticmethod
     def message(code):

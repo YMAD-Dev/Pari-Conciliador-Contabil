@@ -20,6 +20,15 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   await expect(page.getByRole('button',{name:'Nova automação',exact:true})).toBeHidden();
   await page.getByRole('button',{name:'Expandir controles'}).click();
   await page.getByRole('button',{name:'Nova automação',exact:true}).click();await page.getByLabel('Empresa para conciliar').selectOption('42');await page.getByLabel('Anos da conciliação').fill('2024,2025');await page.getByRole('button',{name:'Iniciar automação',exact:true}).click();
+  await expect.poll(async()=>{const v=await snapshot();return v.activity?.phase==='between_units'&&v.nodes.some(n=>n.id===v.activity.node_id&&n.state==='queued');},{timeout:90000}).toBe(true);
+  await expect.poll(()=>page.locator('.react-flow__node.is-active').count(),{timeout:30000}).toBe(1);
+  await expect.poll(()=>page.locator('.workflow-beam-dot').count(),{timeout:30000}).toBeGreaterThan(0);
+  const moving=page.locator('.workflow-beam-dot').first();
+  const point=await moving.evaluate(el=>{const m=el.getCTM();return `${m.e},${m.f}`;});
+  await expect.poll(()=>moving.evaluate(el=>{const m=el.getCTM();return `${m.e},${m.f}`;})).not.toBe(point);
+  const activeStage=page.locator('.react-flow__node.is-active').first();
+  const halo=await activeStage.evaluate(el=>getComputedStyle(el,'::before').opacity);
+  await expect.poll(()=>activeStage.evaluate(el=>getComputedStyle(el,'::before').opacity)).not.toBe(halo);
   await expect.poll(async()=>(await node('Arquivo de empresas'))?.discovery?.state,{timeout:90000}).toBe('choose');
   await expect.poll(async()=>(await node('Fonte vazia'))?.discovery?.state,{timeout:90000}).toBe('not_found');
   await expect.poll(async()=>(await node('Pasta identificável'))?.state,{timeout:90000}).toBe('succeeded');
