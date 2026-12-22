@@ -257,7 +257,7 @@ class FolderDiscovery:
             return {'state':'queued','message':'Nova busca solicitada. Os documentos já coletados foram preservados.'}
         if decision['action']=='absent':kind='absent'
         else:
-            candidates=json.loads(row['candidates_json']);selected=[c for c in candidates if c['id'] in decision['candidate_ids']]
+            candidates=json.loads(row['candidates_json'])+decision.get('manual_candidates',[]);selected=[c for c in candidates if c['id'] in decision['candidate_ids']]
             if not selected or len(selected)!=len(decision['candidate_ids']):raise ValueError('Seleção expirada.')
             for candidate in selected:
                 self._guard(run)
@@ -270,6 +270,24 @@ class FolderDiscovery:
         self.db.execute('UPDATE repository_folder_searches SET state=?,decision_json=NULL,updated_at=? WHERE node_id=?',('absent' if kind=='absent' else 'linked',timestamp(),node['id']))
         self.app.audit('repository.discovery.'+kind,node['source_id'])
         return self._absent() if kind=='absent' else {'state':'queued','message':'Pasta identificada e vinculada. A coleta continuará automaticamente; a identidade dos documentos ainda será conferida.'}
+
+    def map_selected(self,p):
+        self.flow.keys(p,{'id','node_id','search_id','folder_id','allow_root'})
+        run=self.flow.row(p['id']);row=self._get(p['node_id'])
+        node=next((n for n in self.flow.nodes(run['id']) if n['id']==p['node_id'] and n['kind']=='repository'),None)
+        if not node or not row or row['search_id']!=p['search_id'] or row['decision_json'] or row['state']=='applying' or run['state'] in {'cancelled','archived'}:raise ValueError('Busca expirada.')
+        if not isinstance(p['folder_id'],str) or len(p['folder_id'])>1024 or type(p['allow_root']) is not bool:raise ValueError('Pasta inválida.')
+        if row['fingerprint']!=self.fingerprint(run,node):raise ValueError('A configuração mudou.')
+        provider,context=self.app.repositories._adapter(node['source_id'])
+        page=provider.list_directory(context,folder_id=p['folder_id'],cursor=None)
+        if page.parent_id is None and not p['allow_root']:raise ValueError('Confirme a pasta principal como exclusiva da empresa.')
+        if self._conflict(run,node,page.folder_id):raise ConnectorError(code='WORKFLOW_DISCOVERY_MAPPING_CONFLICT')
+        identifier=str(uuid4());candidate={'id':identifier,'folder_id':page.folder_id,'name':'Pasta indicada pelo usuário','reasons':['Seleção explícita no local configurado'],'conflict':False}
+        decision={'action':'select','candidate_ids':[identifier],'manual_candidates':[candidate],'automatic':False}
+        if self.fingerprint(run,node)!=row['fingerprint']:raise ValueError('A configuração mudou.')
+        changed=self.db.execute("UPDATE repository_folder_searches SET decision_json=? WHERE node_id=? AND search_id=? AND decision_json IS NULL AND state<>'applying'",(json.dumps(decision),node['id'],row['search_id'])).rowcount
+        if changed!=1:raise ValueError('A busca mudou; selecione novamente.')
+        return {'saved':True}
 
     def decide(self,p):
         self.flow.keys(p,{'id','node_id','search_id','action','candidate_ids'})

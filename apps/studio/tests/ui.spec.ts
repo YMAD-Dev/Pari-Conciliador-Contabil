@@ -28,6 +28,8 @@ const windowMocks = `(() => {
     if(op==='fiscal.status')return {ok:true,data:{runtime_available:true,bindings:[]}};
     if(op==='engine.snapshot')return {ok:true,data:{runs:[],inputs:[]}};
     if(op==='workflow.snapshot')return {ok:true,data:window.__workflowFixture||{runs:[],selected:null,nodes:[],events:[]}};
+    if(op==='workflow.create'){window.__workflowCreate=p;return {ok:true,data:{id:'created-workflow'}};}
+    if(op==='workflow.folder.map'){window.__folderMap=p;return {ok:true,data:{saved:true}};}
     if(op==='workflow.folder.decide'){window.__folderDecision=p;window.__workflowFixture.nodes.find(n=>n.id===p.node_id).discovery.decision_pending=true;return {ok:true,data:{saved:true}};}
     if(op==='fiscal.snapshot')return {ok:true,data:{jobs:[],documents:[{id:p.before_nsu?'older-document':'newer-document',kind:'summary',issued_on:new Date().toISOString().slice(0,10),total_minor:p.before_nsu?9007199254740991:12345,fiscal_key:(p.before_nsu?'4':'3').repeat(44),sha256:'d'.repeat(64),identity_state:'authenticated-distribution'}],cursor:null,period_complete:false,next_cursor:p.before_nsu?null:'000000000000200'}};
     if(op==='microsoft365.list')return {ok:true,data:{connections:cloudConnections.map(c=>({...c}))}};
@@ -432,6 +434,60 @@ for(const discoveryState of ['choose','not_found','incomplete','searching'])test
     await expect.poll(()=>page.evaluate(()=>(window as unknown as {__folderDecision:{action:string}}).__folderDecision?.action)).toBe('absent');
   }else await expect(panel.getByRole('button',{name:'Confirmar ausência nesta fonte'})).toHaveCount(0);
   await page.setViewportSize({width:390,height:844});await expectAccessible(page);
+});
+
+for(const mode of ['parallel','sequential'] as const)test(`Fase 0 ${mode} mostra progresso por fonte e confirmação suspensa`,async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.evaluate(mode=>{
+    const r={id:'survey',company_name:'Horizonte Serviços',state:'needs_attention',revision:1,request:{source_instance_id:'source',company_code:'42',years:[2025],survey_mode:mode,process_version:2}};
+    const n=(id:string,kind:string,label:string,state:string,x:number,y:number,deps:string[])=>({id,kind,label,state,x,y,dependencies:deps,source_id:id,message:'Levantamento desta fonte.',next_allowed:null,progress:{}});
+    const nodes=[n('scope','scope','Empresa e autorização','succeeded',0,230,[]),n('book','accounting','BD Alterdata','blocked',320,0,['scope']),{...n('google','repository','Google Drive','needs_attention',320,145,['scope']),discovery:{id:'search',state:'not_found',decision_pending:false,pages:2,folders:3,documents:0,errors:[],candidates:[]}},n('net','repository','Rede','succeeded',320,290,['scope']),n('inventory','inventory','Mapeamento e inventário','queued',660,230,['book','google','net'])];
+    (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes,events:[],activities:[],survey:{version:2,mode,completed:1,total:3,percent:33,complete:false,sources:nodes.filter(n=>['book','google','net'].includes(n.id)).map((n,i)=>({id:n.id,name:n.label,kind:n.kind,state:n.state,complete:n.id==='net',order:i+1})),phases:['Levantamento de fontes','Mapeamento e inventário','Padrões e escrituração existente','Extratos e normalização','Comparação e classificação','Consolidação e controles de liberação','Entrega e publicação'].map((title,number)=>({number,title,state:number===0?'needs_attention':'queued',node_id:number===1?'inventory':null}))}};
+  },mode);
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();
+  await expect(page.getByRole('navigation',{name:'Fases da conciliação'}).getByRole('button')).toHaveCount(7);
+  await expect(page.getByRole('group',{name:'Progresso das etapas'})).toContainText('33%');await expectAccessible(page);
+  if(mode==='sequential'){
+    await expect(page.locator('.survey-queue-item strong')).toHaveText(['BD Alterdata','Google Drive','Rede']);
+    await expect(page.locator('.survey-queue-item.is-error')).toHaveCount(1);await expect(page.locator('.survey-queue-item.is-warning')).toHaveCount(1);
+    await page.getByRole('button',{name:/Google Drive/}).click();
+  }else{
+    await expect(page.locator('.react-flow__node.is-error')).toHaveCount(1);await expect(page.locator('.react-flow__node.is-warning')).toHaveCount(1);
+    await page.locator('.react-flow__node[data-id="google"]').click();
+  }
+  const card=page.getByRole('dialog',{name:'Confirmar informação'});
+  await expect(card).toContainText('Não foram identificados dados');await expect(card).toContainText('Horizonte Serviços');await expect(card).toContainText('Google Drive');
+  await expect(card.getByRole('checkbox')).toHaveCount(0);await expect(card.getByRole('button',{name:'Mapear documentos'})).toBeVisible();await expectAccessible(page);
+  await page.screenshot({path:`test-results/survey-${mode}.png`,fullPage:true});
+  if(mode==='parallel'){
+    await card.getByRole('button',{name:'Mapear documentos'}).click();
+    const mapping=page.getByRole('dialog',{name:'Mapear documentos'});
+    await expect(mapping).toContainText('A empresa e a fonte já estão selecionadas.');
+    await expect(mapping.getByRole('button',{name:'Usar esta pasta da empresa'})).toBeDisabled();
+    await mapping.getByRole('checkbox',{name:/Esta pasta principal é exclusiva/}).check();
+    await expectAccessible(page);await mapping.getByRole('button',{name:'Usar esta pasta da empresa'}).click();
+    await expect(mapping).toHaveCount(0);
+    expect(await page.evaluate(()=>(window as unknown as {__folderMap:unknown}).__folderMap)).toEqual({id:'survey',node_id:'google',search_id:'search',folder_id:'',allow_root:true});
+    await page.locator('.react-flow__node[data-id="google"]').click();
+  }
+  await card.getByRole('button',{name:'Confirmar informação',exact:true}).click();
+  await expect(card).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as {__folderDecision:{action:string;node_id:string}}).__folderDecision)).toEqual({id:'survey',node_id:'google',search_id:'search',action:'absent',candidate_ids:[]});
+  await page.setViewportSize({width:390,height:844});await expectAccessible(page);
+});
+
+test('nova automação exige decisão SEFAZ e envia modo de levantamento',async({page})=>{
+  await page.evaluate(async()=>{const w=window as unknown as {pari:{invoke:(op:string,p:Record<string,unknown>)=>Promise<unknown>}};await w.pari.invoke('connector.install',{connector_id:'alterdata.postgres',label:'Fonte sintética',sample_size:3});await w.pari.invoke('source.provider.refresh',{id:'instance-1'});});
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();await page.getByRole('button',{name:'Nova automação'}).click();
+  const card=page.getByRole('dialog',{name:'Nova automação de conciliação'});
+  await card.getByLabel('Empresa para conciliar').selectOption('42');await card.getByLabel('Anos da conciliação').fill('2025');
+  await expect(card.getByRole('button',{name:'Iniciar automação'})).toBeDisabled();
+  await card.getByLabel('Modo de levantamento').selectOption('sequential');
+  await card.getByRole('radio',{name:'Não consultar a SEFAZ nesta execução.'}).check();
+  await expectAccessible(page);await card.getByRole('button',{name:'Iniciar automação'}).click();
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as {__workflowCreate:{survey_mode:string;fiscal_authorized:boolean}}).__workflowCreate?.survey_mode)).toBe('sequential');
+  expect(await page.evaluate(()=>(window as unknown as {__workflowCreate:{fiscal_authorized:boolean}}).__workflowCreate.fiscal_authorized)).toBe(false);
 });
 
 test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {

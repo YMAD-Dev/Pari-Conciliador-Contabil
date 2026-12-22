@@ -6,17 +6,13 @@ const core=path.resolve(__dirname,'../../..');const release=path.resolve(process
 (async()=>{
  const scratch=await fs.mkdtemp(path.join(os.tmpdir(),'pari-repository-e2e-workflow-'));const local=path.join(scratch,'LocalAppData');let app,page;
  try{
-  for(const [script,args] of [['seed_repository_e2e.py',[path.join(local,'Pari/Studio/Database')]],['seed_engine_e2e.py',[scratch]],['seed_workflow_e2e.py',[scratch]]]){
+  for(const [script,args] of [['seed_repository_e2e.py',[path.join(local,'Pari/Studio/Database')]],['seed_engine_e2e.py',[scratch]],['seed_workflow_e2e.py',[scratch]],['create_legacy_workflow_e2e.py',[path.join(local,'Pari/Studio/Database')]]]){
    const r=spawnSync('python',[path.join(core,'tests',script),...args],{cwd:core,encoding:'utf8',windowsHide:true,env:{...process.env,PYTHONPATH:core,PYTHONIOENCODING:'utf-8'}});assert.equal(r.status,0,r.stderr);
   }
   const env={...process.env,LOCALAPPDATA:local};delete env.ELECTRON_RUN_AS_NODE;delete env.NODE_OPTIONS;
   async function launch(){app=await electron.launch({executablePath:path.join(release,'Pari-win32-x64/Pari.exe'),env});page=await app.firstWindow();await page.getByRole('button',{name:'Concilia\u00e7\u00f5es',exact:true}).click();}
   async function state(){return page.evaluate(async()=>{const r=await window.pari.invoke('workflow.snapshot',{});if(!r.ok)throw Error('Snapshot unavailable');return r.data;});}
   await launch();
-  await page.getByRole('button',{name:'Nova automa\u00e7\u00e3o',exact:true}).click();
-  await page.getByLabel('Empresa para conciliar').selectOption('42');
-  await page.getByLabel('Anos da concilia\u00e7\u00e3o').fill('2024, 2025');
-  await page.getByRole('button',{name:'Iniciar automa\u00e7\u00e3o',exact:true}).click();
   await expect.poll(async()=>(await state()).selected?.id).toBeTruthy();
   const runId=(await state()).selected.id;
   await page.getByRole('button',{name:'Pausar',exact:true}).click();

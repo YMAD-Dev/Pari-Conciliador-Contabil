@@ -111,10 +111,10 @@ class ReconciliationService:
         if len(documents)>1000:raise ValueError('Mais de mil documentos; delimite a preparação por período antes de executar.')
         return documents
 
-    def run(self,p,*,source_gaps=None,incremental=False,cancel_check=None):
+    def run(self,p,*,source_gaps=None,incremental=False,cancel_check=None,extract_only=False):
         if incremental:
             from .engine_incremental import run_incremental
-            return run_incremental(self,p,source_gaps=source_gaps,cancel_check=cancel_check)
+            return run_incremental(self,p,source_gaps=source_gaps,cancel_check=cancel_check,extract_only=extract_only)
         self.keys(p,{'id'})
         row=self.db.execute('SELECT * FROM engine_runs WHERE id=?',(p['id'],)).fetchone()
         if not row:raise ValueError('Conciliação não localizada.')

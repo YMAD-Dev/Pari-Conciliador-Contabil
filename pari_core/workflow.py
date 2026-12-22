@@ -32,10 +32,13 @@ class WorkflowService:
           );
           CREATE TABLE IF NOT EXISTS workflow_engine_links(engine_id TEXT PRIMARY KEY,run_id TEXT NOT NULL,revision INTEGER NOT NULL);
           CREATE TABLE IF NOT EXISTS workflow_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS workflow_phase_artifacts(node_id TEXT PRIMARY KEY,run_id TEXT NOT NULL,artifact_json TEXT NOT NULL,checked_at TEXT NOT NULL);
         ''')
         self._preserve_legacy()
         from .folder_discovery import FolderDiscovery
         self.discovery=FolderDiscovery(self)
+        from .source_survey import SourceSurvey
+        self.survey=SourceSurvey(self)
 
     def _preserve_legacy(self):
         if self.db.execute("SELECT 1 FROM workflow_metadata WHERE key='legacy-imported'").fetchone():return
@@ -96,14 +99,17 @@ class WorkflowService:
         return [dict(r) for r in self.db.execute('SELECT * FROM workflow_nodes WHERE run_id=? ORDER BY rowid',(identifier,))]
 
     def create(self,p):
-        self.keys(p,{'source_instance_id','company_code','years','fiscal_authorized'})
+        self.keys(p,{'source_instance_id','company_code','years','fiscal_authorized'},{'survey_mode'})
+        if p.get('survey_mode','sequential') not in {'sequential','parallel'}:raise ValueError('Modo de levantamento inválido.')
         if not isinstance(p['years'],list) or type(p['fiscal_authorized']) is not bool:raise ValueError('Solicitação inválida.')
         request=ReconciliationRequest(source_instance_id=p['source_instance_id'],company_code=p['company_code'],years=tuple(p['years']))
         company=self.app.fiscal_company(request.source_instance_id,request.company_code)
         if self.db.execute("SELECT 1 FROM workflow_runs WHERE source_instance_id=? AND company_code=? AND state IN ('queued','running','waiting','paused')",(request.source_instance_id,request.company_code)).fetchone():
             raise ValueError('Esta empresa já possui automação ativa. Retome ou cancele a execução existente.')
         identifier=str(uuid4());stamp=now();raw={**asdict(request),'fiscal_authorized':p['fiscal_authorized']}
+        raw.update(survey_mode=p.get('survey_mode','sequential'),process_version=2)
         run={'id':identifier,'source_instance_id':request.source_instance_id,'company_code':request.company_code,'tax_id':company['tax_id'],'revision':1}
+        run['request_json']=packed(raw)
         self.db.execute('BEGIN IMMEDIATE')
         try:
             self.db.execute("UPDATE workflow_runs SET state='archived' WHERE source_instance_id=? AND company_code=? AND state IN ('completed','needs_attention')",(request.source_instance_id,request.company_code))
@@ -126,15 +132,24 @@ class WorkflowService:
         sources=[]
         definitions=self._source_definitions(run)
         for index,(kind,label,source) in enumerate(definitions):sources.append(add(kind,label,source,[start],320,index*145))
-        engine=add('engine','Conferir evidências',None,sources,660,230)
-        validation=add('validation','Validar conciliação',None,[engine],980,230)
-        add('report','Relatório e evidências',None,[validation],1300,230)
+        engine_deps=sources
+        if self.survey.enabled(run):
+            inventory=add('inventory','Mapeamento e inventário',None,sources,660,230)
+            patterns=add('patterns','Padrões e escrituração existente',None,[inventory],980,230)
+            normalized=add('normalization','Extratos e normalização',None,[patterns],1300,230)
+            engine_deps=[normalized]
+        engine=add('engine','Conferir evidências',None,engine_deps,1620 if self.survey.enabled(run) else 660,230)
+        validation=add('validation','Validar conciliação',None,[engine],1940 if self.survey.enabled(run) else 980,230)
+        add('report','Relatório e evidências',None,[validation],2260 if self.survey.enabled(run) else 1300,230)
 
     def _source_definitions(self,run):
-        definitions=[('accounting','Escrituração contábil',run['source_instance_id'])]
+        versioned=self.survey.enabled(run)
+        source=self.db.execute('SELECT connector_id FROM connector_instances WHERE id=?',(run['source_instance_id'],)).fetchone()
+        label='BD Alterdata' if source and source[0]=='alterdata.postgres' else 'Banco de dados contábil'
+        definitions=[('accounting',label if versioned else 'Escrituração contábil',run['source_instance_id'])]
         for row in self.db.execute("SELECT id,label FROM document_repositories WHERE enabled=1 AND access_mode IN ('input','both') ORDER BY created_at,id"):
             definitions.append(('repository',row['label'],row['id']))
-        definitions.append(('fiscal','Documentos fiscais',None))
+        definitions.append(('fiscal','SEFAZ' if versioned else 'Documentos fiscais',None))
         for row in self.db.execute("SELECT id,label FROM connector_instances WHERE enabled=1 AND connector_id NOT IN ('alterdata.postgres','demo.accounting','demo.documents') ORDER BY created_at,id"):
             definitions.append(('financial',row['label'],row['id']))
         if len(definitions)>40:raise ValueError('Mais de quarenta fontes; delimite as conexões ativas.')
@@ -157,7 +172,21 @@ class WorkflowService:
             dependencies.append(identifier)
         for key,node in existing.items():
             if key not in keys:self._update(run,node,'skipped','Fonte desabilitada; nenhuma nova consulta será executada.',{})
-        self.db.execute("UPDATE workflow_nodes SET dependencies_json=? WHERE run_id=? AND kind='engine'",(packed(dependencies),run['id']))
+        self.db.execute("UPDATE workflow_nodes SET dependencies_json=? WHERE run_id=? AND kind=?",(packed(dependencies),run['id'],'inventory' if self.survey.enabled(run) else 'engine'))
+
+    def _candidates(self,run,nodes,decisions=()):
+        by_id={n['id']:n for n in nodes};versioned=self.survey.enabled(run)
+        def eligible(n):
+            if not (n['state']=='queued' or n['state']=='waiting' and (not n['next_allowed'] or n['next_allowed']<=now())):return False
+            deps=json.loads(n['dependencies_json'])
+            if not all(by_id[k]['state'] in SETTLED for k in deps):return False
+            if not versioned:return True
+            if n['kind'] in {'accounting','repository','fiscal','financial'}:
+                return any(x['kind']=='scope' and x['state']=='succeeded' for x in nodes)
+            if n['kind']=='inventory':return self.survey.complete(run,nodes)
+            return all(by_id[k]['state']=='succeeded' or n['kind']=='report' and by_id[k]['state']=='needs_attention' for k in deps)
+        order=lambda n:(n['id'] not in decisions,self.survey.order(n) if n['kind'] in {'accounting','repository','fiscal','financial'} else -1 if n['kind']=='scope' else 10,n['updated_at']) if versioned else (n['id'] not in decisions,n['updated_at'])
+        return [n for n in sorted(nodes,key=order) if eligible(n)]
 
     def _update(self,run,node,state,message,checkpoint=None,next_allowed=None):
         self.db.execute('UPDATE workflow_nodes SET state=?,message=?,checkpoint_json=?,next_allowed=?,updated_at=? WHERE id=? AND run_id=?',
@@ -173,13 +202,14 @@ class WorkflowService:
         output=[]
         for row in rows:
             run=dict(row);nodes=self.nodes(run['id'])
-            due=any(n['state']=='queued' or (n['state']=='waiting' and (not n['next_allowed'] or n['next_allowed']<=stamp)) for n in nodes)
+            due=bool(self._candidates(run,nodes))
             changed=run['config_hash']!=self.config_hash() or run['input_hash']!=self.input_hash(run)
             if due or changed or self.discovery.pending(run['id']):output.append(run['id'])
         return {'ids':output[:2]}
 
     def _invalidate(self,run,*,sources=False,keep_engine=False):
         kinds=['engine','validation','report']
+        if self.survey.enabled(run):kinds+=['inventory','patterns','normalization']
         if sources:kinds+=['scope','repository','accounting','fiscal','financial']
         for node in self.nodes(run['id']):
             if node['kind'] in kinds:
@@ -213,12 +243,14 @@ class WorkflowService:
             if scope_node['state']=='succeeded':
                 try:self.app.fiscal_company(run['source_instance_id'],run['company_code'])
                 except ConnectorError:self._update(run,scope_node,'queued','Renovando confirmação de atividade antes de continuar.')
-            nodes=self.nodes(run['id']);by_id={n['id']:n for n in nodes};candidate=None
-            # Alternar fontes evita que uma escrituração grande monopolize o fluxo.
-            for node in sorted(nodes,key=lambda n:(n['id'] not in decisions,n['updated_at'])):
-                due=node['state']=='queued' or node['state']=='waiting' and (not node['next_allowed'] or node['next_allowed']<=now())
-                if due and all(by_id[k]['state'] in SETTLED for k in json.loads(node['dependencies_json'])):
-                    candidate=node;break
+            nodes=self.nodes(run['id']);candidates=self._candidates(run,nodes,decisions)
+            candidate=candidates[0] if candidates else None
+            if self.survey.enabled(run) and json.loads(run['request_json']).get('survey_mode')=='parallel':
+                batch=[n for n in candidates if n['kind'] in {'accounting','repository','fiscal','financial'}]
+                if batch:
+                    self._parallel_sources(run,batch)
+                    if self.input_hash(run)!=initial_input or any(self.db.execute('SELECT state FROM workflow_nodes WHERE id=?',(n['id'],)).fetchone()[0] in SETTLED for n in batch):self._invalidate(run)
+                    candidate=None
             if candidate:
                 self._update(run,candidate,'running','Executando etapa a partir do checkpoint.')
                 try:
@@ -245,14 +277,55 @@ class WorkflowService:
                     if self.config_hash()==own_configuration:initial_config=own_configuration
                 nodes=self.nodes(run['id']);states={n['state'] for n in nodes}
                 validation=next(n for n in nodes if n['kind']=='validation')
-                state='running' if 'queued' in states or 'running' in states else ('waiting' if 'waiting' in states else ('completed' if validation['state']=='succeeded' and 'blocked' not in states else 'needs_attention'))
+                actionable=bool(self._candidates(current,nodes))
+                state='running' if actionable or 'running' in states else ('waiting' if 'waiting' in states else ('completed' if validation['state']=='succeeded' and 'blocked' not in states else 'needs_attention'))
                 self.db.execute('UPDATE workflow_runs SET state=?,config_hash=?,input_hash=?,updated_at=? WHERE id=?',
                     (state,initial_config,self.input_hash(run),now(),run['id']))
             return {'id':run['id'],'state':self.row(run['id'])['state']}
         finally:self.db.execute('UPDATE workflow_runs SET lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=?',(run['id'],token))
 
+    def _parallel_app(self):
+        from .local_app import LocalApplication
+        return LocalApplication(self.app.directory,host_transport=self.app.host_transport)
+
+    def _parallel_sources(self,run,nodes):
+        from concurrent.futures import ThreadPoolExecutor,as_completed
+        configuration_before=self.config_hash()
+        for node in nodes:self._update(run,node,'running','Levantando esta fonte em simultâneo.')
+        def unit(node):
+            app=self._parallel_app();work=dict(run);work['_accepted_mapping_changes']=[]
+            try:
+                if app.workflow.row(run['id'])['state'] in {'paused','cancelled','archived'}:return []
+                company=app.fiscal_company(run['source_instance_id'],run['company_code'])
+                if company['tax_id']!=run['tax_id']:raise ConnectorError(code='WORKFLOW_COMPANY_CHANGED')
+                app.workflow._execute(work,node)
+                return work['_accepted_mapping_changes']
+            except Exception as error:
+                code=error.code if isinstance(error,ConnectorError) else 'WORKFLOW_STEP_FAILED'
+                if node['kind']=='repository' and code!='WORKFLOW_DISCOVERY_STOPPED':app.workflow.discovery.failed(node['id'],code)
+                latest=app.db.execute('SELECT checkpoint_json FROM workflow_nodes WHERE id=?',(node['id'],)).fetchone()[0]
+                app.workflow._update(work,node,'blocked',self.message(code),{**json.loads(latest),'error_code':code})
+                return work['_accepted_mapping_changes']
+            finally:app.close()
+        changes=[]
+        with ThreadPoolExecutor(max_workers=min(40,len(nodes))) as pool:
+            futures={pool.submit(unit,node):node for node in nodes}
+            for future in as_completed(futures):
+                try:changes.extend(future.result())
+                except Exception:self._update(run,futures[future],'blocked','Não foi possível iniciar a leitura desta fonte.')
+        # Bindings from independent sources can complete out of order.
+        chain=[];value=configuration_before;pending=list(changes)
+        while pending:
+            match=next((c for c in pending if c[0]==value),None)
+            if not match:break
+            chain.append(match);pending.remove(match);value=match[1]
+        run.setdefault('_accepted_mapping_changes',[]).extend(chain)
+
     def _execute(self,run,node):
         request=json.loads(run['request_json']);cp=json.loads(node['checkpoint_json']);kind=node['kind'];scope={k:run[k] for k in ['source_instance_id','company_code']}
+        if kind in {'inventory','patterns','normalization'}:
+            from .workflow_phases import execute_phase
+            execute_phase(self,run,node);return
         if kind=='scope':
             if self.app.host_transport is not None and hasattr(self.app.host_transport,'workflow_call'):
                 self.app.host_transport.workflow_call({'operation':'eligibility','run_id':run['id'],'node_id':node['id']})
@@ -286,6 +359,9 @@ class WorkflowService:
         if kind=='engine':
             sources=[n for n in self.nodes(run['id']) if n['kind'] in {'scope','repository','fiscal','accounting','financial'}]
             gaps=[n['label']+': '+n['message'] for n in sources if n['state'] not in {'succeeded','skipped'}]
+            if self.survey.enabled(run):
+                for artifact in self.db.execute('SELECT artifact_json FROM workflow_phase_artifacts WHERE run_id=?',(run['id'],)):
+                    gaps.extend(json.loads(artifact[0]).get('gaps',[]))
             # Mesmo uma fonte lida não declara que todo extrato/documento da competência existe.
             if not sources:gaps.append('Nenhuma fonte de evidência foi configurada.')
             input_hash=self.input_hash(run)
@@ -421,21 +497,60 @@ class WorkflowService:
         if node['kind']=='financial' and not self.app.instance(node['source_id'])['enabled']:raise ValueError('Fonte desabilitada.')
         return {k:run[k] for k in ['id','revision','source_instance_id','company_code','tax_id']}|{'source_id':node['source_id'],'request':json.loads(run['request_json'])}
 
+    def upgrade(self,p):
+        self.keys(p,{'id','survey_mode'});run=self.row(p['id'])
+        if p['survey_mode'] not in {'parallel','sequential'} or run['state'] in {'archived','cancelled'}:raise ValueError('Configuração indisponível.')
+        if run['lease_token'] and run['lease_until']>now():raise ValueError('Pause e aguarde o checkpoint antes de alterar o modo.')
+        raw=json.loads(run['request_json']);already=self.survey.enabled(run);raw.update(process_version=2,survey_mode=p['survey_mode']);run['request_json']=packed(raw)
+        self.db.execute('BEGIN IMMEDIATE')
+        try:
+            fresh=self.row(run['id'])
+            if fresh['lease_token'] and fresh['lease_until']>now():raise ValueError('Etapa em execução.')
+            if already:
+                self.db.execute('UPDATE workflow_runs SET request_json=?,revision=revision+1,updated_at=? WHERE id=?',(run['request_json'],now(),run['id']))
+                self.event(run,None,fresh['state'],'Modo de levantamento atualizado; progresso preservado.')
+                self.db.execute('COMMIT');return {'saved':True}
+            nodes=self.nodes(run['id']);sources=[n['id'] for n in self.survey.sources(run,nodes)]
+            previous=sources
+            for index,(kind,label) in enumerate([('inventory','Mapeamento e inventário'),('patterns','Padrões e escrituração existente'),('normalization','Extratos e normalização')]):
+                existing=next((n for n in nodes if n['kind']==kind),None)
+                identifier=existing['id'] if existing else str(uuid4())
+                if not existing:self.db.execute('INSERT INTO workflow_nodes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(identifier,run['id'],kind,label,None,packed(previous),'queued','{}','Aguardando as fases anteriores.',None,660+320*index,230,now()))
+                previous=[identifier]
+            self.db.execute("UPDATE workflow_nodes SET dependencies_json=? WHERE run_id=? AND kind='engine'",(packed(previous),run['id']))
+            self._sync_sources(run)
+            self.db.execute('UPDATE workflow_runs SET request_json=?,revision=revision+1,state=?,updated_at=? WHERE id=?',(run['request_json'],'paused' if fresh['state']=='paused' else 'queued',now(),run['id']))
+            for n in nodes:
+                if n['kind'] in {'engine','validation','report'}:self._update(run,n,'queued','Fluxo atualizado; resultado anterior preservado no histórico.')
+            if fresh['state']!='paused' and not self._candidates(run,self.nodes(run['id'])):self.db.execute("UPDATE workflow_runs SET state='needs_attention' WHERE id=?",(run['id'],))
+            self.event(run,None,'queued','Fases 0 a 6 e modo de levantamento atualizados; evidências e checkpoints preservados.')
+            self.db.execute('COMMIT')
+        except Exception:self.db.execute('ROLLBACK');raise
+        return {'saved':True}
+
     def snapshot(self,p):
         self.keys(p,set(),{'id'})
         rows=self.db.execute('SELECT id,company_name,request_json,state,revision,created_at FROM workflow_runs ORDER BY created_at DESC LIMIT 100').fetchall()
         runs=[{**dict(r),'request':json.loads(r['request_json'])} for r in rows]
         for run in runs:run.pop('request_json')
-        if not runs:return {'runs':[],'selected':None,'nodes':[],'events':[]}
+        if not runs:return {'runs':[],'selected':None,'nodes':[],'events':[],'activity':None,'activities':[],'survey':None}
         run=self.row(p.get('id') or runs[0]['id'])
         nodes=[]
         for row in self.nodes(run['id']):
             cp=json.loads(row['checkpoint_json'])
             nodes.append({k:row[k] for k in ['id','kind','label','source_id','state','message','next_allowed','x','y']}|{'dependencies':json.loads(row['dependencies_json']),
-                'progress':{k:cp[k] for k in ['pages','documents','skipped_year_folders','batches','entries','processed','total','engine_id','accounting_status','bank_movements','matched_bank_movements'] if k in cp}})
+                'progress':{k:cp[k] for k in ['pages','documents','skipped_year_folders','batches','entries','processed','total','engine_id','accounting_status','bank_movements','matched_bank_movements','patterns','existing_entries','accounts','gap_count'] if k in cp}})
             if row['kind']=='repository':nodes[-1]['discovery']=self.discovery.snapshot(row['id'])
         events=[dict(r) for r in self.db.execute('SELECT node_id,state,message,revision,created_at FROM workflow_events WHERE run_id=? ORDER BY rowid DESC LIMIT 50',(run['id'],))]
-        return {'runs':runs,'selected':next((r for r in runs if r['id']==run['id']),None),'nodes':nodes,'events':events,'activity':self._activity(run,nodes,events)}
+        activity=self._activity(run,nodes,events);activities=[activity] if activity else []
+        if self.survey.enabled(run) and json.loads(run['request_json']).get('survey_mode')=='parallel' and run['state']=='running':
+            activities=[];leased=bool(run['lease_token'] and run['lease_until'] and run['lease_until']>now())
+            for n in nodes:
+                if n['state']=='running' and leased:activities.append({'node_id':n['id'],'phase':'running'})
+                elif n['state']=='queued':
+                    recent=self._activity({**run,'lease_token':None},nodes,[e for e in events if e['node_id']==n['id']])
+                    if recent:activities.append(recent)
+        return {'runs':runs,'selected':next((r for r in runs if r['id']==run['id']),None),'nodes':nodes,'events':events,'activity':activity,'activities':activities,'survey':self.survey.snapshot(run,nodes)}
 
     @staticmethod
     def _activity(run,nodes,events):

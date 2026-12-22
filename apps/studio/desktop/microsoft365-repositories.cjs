@@ -354,6 +354,7 @@ class Microsoft365Repositories {
         id,
         label: config.label,
         provider: "microsoft365",
+        service: config.provider,
         access_mode: config.access_mode,
       };
     });

@@ -1,3 +1,4 @@
+from legacy_workflow_fixture import create_legacy
 from datetime import datetime,timedelta,timezone
 import json
 from pathlib import Path
@@ -24,7 +25,7 @@ class WorkflowTests(unittest.TestCase):
         self.app.repositories.eligible=lambda *_:self.active
         self.flow=self.app.workflow
     def tearDown(self):self.app.close();self.temp.cleanup()
-    def create(self):return self.flow.create({'source_instance_id':'source','company_code':'42','years':[2024,2025],'fiscal_authorized':False})['id']
+    def create(self):return create_legacy(self.flow,{'source_instance_id':'source','company_code':'42','years':[2024,2025],'fiscal_authorized':False})
     def test_short_units_expose_activity_during_work_and_between_polls(self):
         identifier=self.create();observed=[]
         def execute(run,node):
@@ -156,7 +157,7 @@ class WorkflowTests(unittest.TestCase):
         self.app.host_transport=Host()
         until=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
         self.app.db.execute('INSERT INTO fiscal_cursors(tax_id,last_nsu,max_nsu,next_allowed) VALUES(?,?,?,?)',('04252011000110','000000000000000','000000000000000',until))
-        identifier=self.flow.create({'source_instance_id':'source','company_code':'42','years':[2025],'fiscal_authorized':True})['id']
+        identifier=create_legacy(self.flow,{'source_instance_id':'source','company_code':'42','years':[2025],'fiscal_authorized':True})
         for _ in range(12):self.flow.tick({'id':identifier})
         nodes=self.flow.snapshot({'id':identifier})['nodes']
         fiscal=next(n for n in nodes if n['kind']=='fiscal')

@@ -27,6 +27,7 @@ class RepositoryService:
             id TEXT PRIMARY KEY,label TEXT NOT NULL,kind TEXT NOT NULL,root_path TEXT NOT NULL,
             root_device TEXT NOT NULL,root_inode TEXT NOT NULL,enabled INTEGER NOT NULL,created_at TEXT NOT NULL
           );
+          CREATE TABLE IF NOT EXISTS document_repository_services(repository_id TEXT PRIMARY KEY REFERENCES document_repositories(id),service TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS document_transfer_jobs (
             id TEXT PRIMARY KEY,idempotency_key TEXT UNIQUE NOT NULL,repository_id TEXT NOT NULL REFERENCES document_repositories(id),
             resource_id TEXT NOT NULL,source_version TEXT NOT NULL,source_instance_id TEXT NOT NULL,company_code TEXT NOT NULL,
@@ -142,15 +143,17 @@ class RepositoryService:
             raise
 
     def register_cloud(self,payload):
-        self._keys(payload,{'id','label','provider','access_mode'})
+        self._keys(payload,{'id','label','provider','access_mode'},{'service'})
         from uuid import UUID
         UUID(payload['id'])
         label=self._text(payload['label'])
         if payload['provider']!='microsoft365' or payload['access_mode'] not in {'input','output','both'}:
             raise ConnectorError(code='INVALID_REPOSITORY_REQUEST')
+        if payload.get('service') not in {None,'onedrive','sharepoint'}:raise ConnectorError(code='INVALID_REPOSITORY_REQUEST')
         self.db.execute('''INSERT OR IGNORE INTO document_repositories
             (id,label,kind,root_path,root_device,root_inode,enabled,created_at,provider,access_mode)
             VALUES(?,?,'cloud','Microsoft 365','0','0',1,?,'microsoft365',?)''',(payload['id'],label,timestamp(),payload['access_mode']))
+        if payload.get('service'):self.db.execute('INSERT OR REPLACE INTO document_repository_services VALUES(?,?)',(payload['id'],payload['service']))
         self.audit('repository.cloud.registered',payload['id'])
         return {'id':payload['id']}
 

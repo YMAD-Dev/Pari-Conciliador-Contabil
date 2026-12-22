@@ -9,7 +9,7 @@ from pari_models.reconciliation import ReconciliationRequest
 from pari_sdk.contracts import ConnectorError
 
 
-def run_incremental(service,p,*,source_gaps,cancel_check=None):
+def run_incremental(service,p,*,source_gaps,cancel_check=None,extract_only=False):
     service.keys(p,{'id'});db=service.db
     row=db.execute('SELECT * FROM engine_runs WHERE id=?',(p['id'],)).fetchone()
     if not row:raise ValueError('Conciliação não localizada.')
@@ -66,6 +66,9 @@ def run_incremental(service,p,*,source_gaps,cancel_check=None):
                 db.execute('COMMIT')
             except Exception:db.execute('ROLLBACK');raise
             return {'id':job['id'],'state':'queued','processed':offset+1,'total':len(documents)}
+        if extract_only:
+            db.execute("UPDATE engine_runs SET state='queued',updated_at=? WHERE id=?",(now(),job['id']))
+            return {'id':job['id'],'state':'extracted','processed':len(documents),'total':len(documents)}
         facts=[];extractions=[];gaps=list(source_gaps) if source_gaps is not None else ['Cobertura remota ainda não comprovada.']
         for part in db.execute('SELECT * FROM engine_parts WHERE run_id=? ORDER BY ordinal',(job['id'],)):
             extracted=json.loads(part['extraction_json']);parsed_facts=json.loads(part['facts_json'])

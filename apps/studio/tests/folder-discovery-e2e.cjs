@@ -4,7 +4,7 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
 (async()=>{
  const scratch=await fs.mkdtemp(path.join(os.tmpdir(),'pari-repository-e2e-discovery-'));const local=path.join(scratch,'LocalAppData');let app,page;
  try{
-  for(const [script,args] of [['seed_repository_e2e.py',[path.join(local,'Pari/Studio/Database')]],['seed_engine_e2e.py',[scratch]],['seed_folder_discovery_e2e.py',[scratch]]]){
+  for(const [script,args] of [['seed_repository_e2e.py',[path.join(local,'Pari/Studio/Database')]],['seed_engine_e2e.py',[scratch]],['seed_folder_discovery_e2e.py',[scratch]],['create_legacy_workflow_e2e.py',[path.join(local,'Pari/Studio/Database')]]]){
    const result=spawnSync('python',[path.join(core,'tests',script),...args],{cwd:core,encoding:'utf8',windowsHide:true,env:{...process.env,PYTHONPATH:core,PYTHONIOENCODING:'utf-8'}});assert.equal(result.status,0,result.stderr);
   }
   const env={...process.env,LOCALAPPDATA:local};delete env.ELECTRON_RUN_AS_NODE;delete env.NODE_OPTIONS;
@@ -19,7 +19,7 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   await page.getByRole('button',{name:'Ocultar controles'}).click();
   await expect(page.getByRole('button',{name:'Nova automação',exact:true})).toBeHidden();
   await page.getByRole('button',{name:'Expandir controles'}).click();
-  await page.getByRole('button',{name:'Nova automação',exact:true}).click();await page.getByLabel('Empresa para conciliar').selectOption('42');await page.getByLabel('Anos da conciliação').fill('2024,2025');await page.getByRole('button',{name:'Iniciar automação',exact:true}).click();
+
   await expect.poll(async()=>{const v=await snapshot();return v.activity?.phase==='between_units'&&v.nodes.some(n=>n.id===v.activity.node_id&&n.state==='queued');},{timeout:90000}).toBe(true);
   await expect.poll(()=>page.locator('.react-flow__node.is-active').count(),{timeout:30000}).toBe(1);
   await expect.poll(()=>page.locator('.workflow-beam-dot').count(),{timeout:30000}).toBeGreaterThan(0);

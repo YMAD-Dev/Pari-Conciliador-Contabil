@@ -53,7 +53,7 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
-  if(['workflow.create','workflow.snapshot','workflow.action','workflow.layout','workflow.folder.decide'].includes(operation))return engine.request(operation,payload);
+  if(['workflow.upgrade','workflow.create','workflow.snapshot','workflow.action','workflow.layout','workflow.folder.decide','workflow.folder.map'].includes(operation))return engine.request(operation,payload);
   if(operation==='engine.snapshot')return engine.request(operation,payload);
   if(operation==='engine.input.select' && keysMatch(payload,['source_instance_id','company_code']))return importEvidence({engine,directory:dataDirectory,dialog,window:mainWindow,scope:payload});
   if(operation==='engine.report.export' && keysMatch(payload,['source_instance_id','company_code','id']))return exportReport({engine,directory:dataDirectory,dialog,window:mainWindow,payload});
@@ -339,6 +339,7 @@ app.whenReady().then(async () => {
     queue = task.catch(() => {});
     return task;
   });
+  try{for(const c of (await microsoft365.read()).connections)if(c.enabled&&c.root_item_id){try{const own=await microsoft365.configuration(c.id);await engine.request('repository.cloud.register',{id:own.id,label:own.label,provider:'microsoft365',service:own.provider,access_mode:own.access_mode});}catch{}}}catch{}
   await mainWindow.loadFile(entry);
   let scheduling=false;
   const workflowTimer=setInterval(async()=>{

@@ -15,11 +15,15 @@ MAX_MESSAGE = 256 * 1024
 class StdioAuthorizedJsonTransport:
     """Broker one fixed-origin request through the Electron main process."""
 
-    def __init__(self, *, stdin=None, stdout=None):
+    def __init__(self, *, stdin=None, stdout=None, concurrent=False):
         self.sequence = 0
         self.lock = Lock()
         self.stdin = stdin if stdin is not None else sys.stdin.buffer
         self.stdout = stdout if stdout is not None else sys.stdout.buffer
+        self.channel=None
+        if concurrent:
+            from .parallel_transport import ParallelHostChannel
+            self.channel=ParallelHostChannel(self.stdin,self.stdout,MAX_MESSAGE)
 
     def repository_call(self,payload):
         return self._private_call('microsoft365.repository',payload)
@@ -31,6 +35,7 @@ class StdioAuthorizedJsonTransport:
         return self._private_call('workflow.host',payload)
 
     def _private_call(self, operation, payload):
+        if self.channel:return self.channel.call(operation,payload)
         with self.lock:
             self.sequence+=1
             request_id=self.sequence
@@ -56,6 +61,8 @@ class StdioAuthorizedJsonTransport:
             raise ConnectorError(code="UNSUPPORTED_HOST_REQUEST")
         if not isinstance(query, dict) or set(query) - {"$orderby", "$skip", "$top"}:
             raise ConnectorError(code="INVALID_QUERY")
+        if self.channel:
+            return self.channel.call('nibo.schedules.get',{'instanceId':context.instance_id,'credentialId':credential.id,'query':query,'timeoutSeconds':timeout_seconds,'maxResponseBytes':max_response_bytes})
         with self.lock:
             self.sequence += 1
             request_id = self.sequence
@@ -110,7 +117,7 @@ def main():
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
-    application = LocalApplication(args.data_dir, host_transport=StdioAuthorizedJsonTransport())
+    application = LocalApplication(args.data_dir, host_transport=StdioAuthorizedJsonTransport(concurrent=bool(args.workflow_job)))
     try:
         if args.workflow_job:
             try:

@@ -1,3 +1,4 @@
+from legacy_workflow_fixture import create_legacy
 from pathlib import Path
 import json,tempfile,unittest
 from unittest.mock import patch
@@ -18,7 +19,7 @@ class FolderDiscoveryTests(unittest.TestCase):
         self.input=self.base/'Input';self.input.mkdir()
         self.repo=self.app.repositories.create({'label':'Fonte sintética','root_path':str(self.input)})
     def tearDown(self):self.app.close();self.temp.cleanup()
-    def create(self):return self.flow.create({'source_instance_id':'source','company_code':'42','years':[2025],'fiscal_authorized':False})['id']
+    def create(self):return create_legacy(self.flow,{'source_instance_id':'source','company_code':'42','years':[2025],'fiscal_authorized':False})
     def finish(self,identifier):
         for _ in range(150):
             result=self.flow.tick({'id':identifier})
@@ -29,6 +30,25 @@ class FolderDiscoveryTests(unittest.TestCase):
         node=self.node(identifier)
         return self.flow.discovery.decide({'id':identifier,'node_id':node['id'],'search_id':node['discovery']['id'],'action':action,'candidate_ids':ids or []})
     def mappings(self):return self.app.repository_index.mappings({'id':self.repo['id']})['mappings']
+
+    def test_manual_folder_choice_is_scoped_validated_and_applied_at_checkpoint(self):
+        identifier=self.create();self.finish(identifier);node=self.node(identifier)
+        payload={'id':identifier,'node_id':node['id'],'search_id':node['discovery']['id'],'folder_id':'','allow_root':False}
+        with self.assertRaises(ValueError):self.flow.discovery.map_selected(payload)
+        with self.assertRaises(ConnectorError):self.flow.discovery.map_selected({**payload,'folder_id':'../outside'})
+        (self.input/'Escolhida').mkdir()
+        self.flow.discovery.map_selected({**payload,'folder_id':'Escolhida'})
+        self.assertFalse(self.mappings())
+        self.finish(identifier)
+        self.assertEqual(self.mappings()[0]['folder_id'],'Escolhida')
+        self.assertEqual(self.mappings()[0]['company_code'],'42')
+
+    def test_manual_mapping_never_replaces_another_company_folder(self):
+        (self.input/'Outra').mkdir()
+        self.app.repository_index.map_folder({'id':self.repo['id'],'folder_id':'Outra','source_instance_id':'source','company_code':'99'})
+        identifier=self.create();self.finish(identifier);node=self.node(identifier)
+        with self.assertRaises(ConnectorError):self.flow.discovery.map_selected({'id':identifier,'node_id':node['id'],'search_id':node['discovery']['id'],'folder_id':'Outra','allow_root':False})
+        self.assertEqual(self.mappings()[0]['company_code'],'99')
 
     def test_explicit_absence_can_stop_a_healthy_search_before_reading_more_folders(self):
         for i in range(3):(self.input/str(i)).mkdir()
@@ -94,7 +114,7 @@ class FolderDiscoveryTests(unittest.TestCase):
         for year in [2019,2020,2025,2026]:
             folder=target/str(year);folder.mkdir()
             (folder/'bank.csv').write_text(f'company_tax_id;bank_account;external_id;date;amount;reference;description\n04252011000110;bank-1;txn-{year};{year}-01-02;-10.00;;Synthetic\n',encoding='utf-8')
-        identifier=self.flow.create({'source_instance_id':'source','company_code':'42','years':[2025,2026],'fiscal_authorized':False})['id'];self.finish(identifier)
+        identifier=create_legacy(self.flow,{'source_instance_id':'source','company_code':'42','years':[2025,2026],'fiscal_authorized':False});self.finish(identifier)
         node=self.node(identifier)
         self.assertEqual((node['progress']['documents'],node['progress']['skipped_year_folders']),(2,2))
         origins=[r[0] for r in self.app.db.execute('SELECT resource_id FROM staged_document_sources')]

@@ -2,6 +2,8 @@
 
 Em **Conciliações → Nova automação**, escolha uma empresa ativa e os exercícios. O canvas acompanha as etapas executadas pelo coordenador local. Clique em um nó para consultar progresso, impedimentos, evidências e relatório. A opção **Lista** oferece as mesmas ações e é a visualização inicial em telas pequenas.
 
+O processo atual tem [Fases 0 a 6](PROCESS_PHASES.md), começando pelo levantamento das fontes. No formulário, escolha busca simultânea ou individual e confirme a decisão sobre SEFAZ. A Fase 0 possui percentual próprio; ausência confirmada de uma fonte conta como concluída, enquanto erros e decisões pendentes aguardam revisão. As outras fontes continuam sendo consultadas.
+
 ![Automação com dados exclusivamente sintéticos](images/workflow-pipeline.png)
 
 ```mermaid
