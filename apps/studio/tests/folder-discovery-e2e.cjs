@@ -15,6 +15,7 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   await expect.poll(async()=>(await node('Arquivo de empresas'))?.discovery?.state,{timeout:90000}).toBe('choose');
   await expect.poll(async()=>(await node('Fonte vazia'))?.discovery?.state,{timeout:90000}).toBe('not_found');
   await expect.poll(async()=>(await node('Pasta identificável'))?.state,{timeout:90000}).toBe('succeeded');
+  const focused=await node('Pasta identificável');assert.equal(focused.discovery.pages,2);assert.equal(focused.progress.documents,1);assert.equal(focused.progress.skipped_year_folders,2);
   await page.getByRole('button',{name:'Lista',exact:true}).click();await page.getByRole('button',{name:/Arquivo de empresas/}).click();
   const inspector=page.getByRole('complementary',{name:/Detalhes:/});
   await expect(inspector.getByRole('button',{name:'Usar pastas selecionadas'})).toBeDisabled();
@@ -35,6 +36,6 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   await expect(page.getByRole('button',{name:/confirmações/})).toHaveCount(0);
   await page.getByRole('button',{name:'Lista',exact:true}).click();await page.getByRole('button',{name:/Fonte vazia/}).click();
   await page.screenshot({path:path.join(scratch,'folder-discovery.png'),fullPage:false});
-  console.log(JSON.stringify({status:'PASS',synthetic:true,automatic_unique_folder:true,ambiguous_requires_user:true,explicit_absence:true,persisted_decisions_after_restart:true,automatic_resume_and_collection:true,pending_financial_coverage_preserved:true,scratch}));
+  console.log(JSON.stringify({status:'PASS',synthetic:true,automatic_unique_folder:true,nearest_level_complete_pagination:true,unrelated_company_trees_not_traversed:120,old_years_excluded:2,ambiguous_requires_user:true,explicit_absence:true,persisted_decisions_after_restart:true,automatic_resume_and_collection:true,pending_financial_coverage_preserved:true,scratch}));
  }finally{if(app)await app.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

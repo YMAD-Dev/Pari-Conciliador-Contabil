@@ -351,7 +351,7 @@ for(const discoveryState of ['choose','not_found','incomplete'])test(`descoberta
     const candidates=state==='choose'?[{id:'a',name:'Horizonte Remoções Matriz',location:'Matriz',reasons:['Nome compatível com a empresa'],conflict:false},{id:'b',name:'Horizonte Remoções Filial',location:'Filial',reasons:['Nome compatível com a empresa'],conflict:false}]:[];
     (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes:[{id:'repo',kind:'repository',label:'Documentos da empresa',state:'needs_attention',x:0,y:100,dependencies:[],source_id:'repository',message:'Confirme a localização.',next_allowed:null,progress:{},discovery:{id:'search',state,decision_pending:false,pages:2,folders:3,documents:0,errors:state==='incomplete'?['Uma parte da fonte não pôde ser pesquisada.']:[],candidates}}],events:[]};
   },discoveryState);
-  await page.getByRole('button',{name:'Conciliações',exact:true}).click();await page.getByRole('button',{name:'1 confirmações',exact:true}).click();
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();await page.getByRole('button',{name:'1 confirmação',exact:true}).click();
   const panel=page.getByRole('region',{name:'Localização da pasta da empresa'});
   await expect(panel).toBeVisible();await expectAccessible(page);
   if(discoveryState==='choose'){

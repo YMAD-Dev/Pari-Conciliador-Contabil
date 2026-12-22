@@ -319,7 +319,9 @@ class WorkflowService:
             discovery=self.discovery.step(run,node)
             self._update(run,node,discovery['state'],discovery['message'],{})
             return
-        if not cp:cp={'pending':[{'folder':f,'cursor':None,'depth':0} for f in mappings],'files':[],'seen':[],'pages':0,'documents':0}
+        years=json.loads(run['request_json'])['years']
+        if not cp or cp.get('collection_scope')!='requested-years-v1':
+            cp={'pending':[{'folder':f,'cursor':None,'depth':0} for f in mappings],'files':[],'seen':[],'pages':0,'documents':0,'collection_scope':'requested-years-v1','skipped_year_folders':0}
         if cp['files']:
             if cp['documents']>=1000:raise ConnectorError(code='WORKFLOW_DOCUMENT_LIMIT')
             item=cp['files'][0]
@@ -338,7 +340,10 @@ class WorkflowService:
                 cp['files'].append({'id':resource.resource_id,'version':resource.version,'size':resource.size})
             for child in page.folders:
                 if child['id'] not in cp['seen']:
-                    cp['seen'].append(child['id']);cp['pending'].append({'folder':child['id'],'cursor':None,'depth':current['depth']+1})
+                    cp['seen'].append(child['id'])
+                    from .folder_discovery import in_requested_years
+                    if not in_requested_years(child['name'],years):cp['skipped_year_folders']+=1;continue
+                    cp['pending'].append({'folder':child['id'],'cursor':None,'depth':current['depth']+1})
             if page.resources.next_cursor:current['cursor']=page.resources.next_cursor
             else:cp['pending'].pop(0)
             cp['pages']+=1
@@ -346,7 +351,7 @@ class WorkflowService:
         discovery=self.discovery.snapshot(node['id'])
         partial=state=='succeeded' and discovery and discovery['state']=='incomplete'
         if partial:state='needs_attention'
-        self._update(run,node,state,f"{cp['documents']} documentos preparados; {cp['pages']} páginas de diretório consultadas."+(' Parte das pastas ainda exige revisão.' if partial else ''),cp)
+        self._update(run,node,state,f"{cp['documents']} documentos preparados; {cp['pages']} páginas de diretório consultadas. Anos: {', '.join(map(str,years))}."+(' Parte das pastas ainda exige revisão.' if partial else ''),cp)
 
     def _fiscal(self,run,node,cp,request):
         if not request['fiscal_authorized']:
@@ -427,7 +432,7 @@ class WorkflowService:
         for row in self.nodes(run['id']):
             cp=json.loads(row['checkpoint_json'])
             nodes.append({k:row[k] for k in ['id','kind','label','source_id','state','message','next_allowed','x','y']}|{'dependencies':json.loads(row['dependencies_json']),
-                'progress':{k:cp[k] for k in ['pages','documents','batches','entries','processed','total','engine_id','accounting_status','bank_movements','matched_bank_movements'] if k in cp}})
+                'progress':{k:cp[k] for k in ['pages','documents','skipped_year_folders','batches','entries','processed','total','engine_id','accounting_status','bank_movements','matched_bank_movements'] if k in cp}})
             if row['kind']=='repository':nodes[-1]['discovery']=self.discovery.snapshot(row['id'])
         events=[dict(r) for r in self.db.execute('SELECT node_id,state,message,revision,created_at FROM workflow_events WHERE run_id=? ORDER BY rowid DESC LIMIT 50',(run['id'],))]
         return {'runs':runs,'selected':next((r for r in runs if r['id']==run['id']),None),'nodes':nodes,'events':events}

@@ -11,6 +11,7 @@ LEGAL={'de','da','do','das','dos','e','ltda','limitada','eireli','me','epp','sa'
 GENERIC={'empresa','empresas','servicos','comercio','industria','grupo','documentos','clientes','ativos','contabilidade'}
 MAX_PAGES=1000
 MAX_PROBES=500
+SEARCH_STRATEGY='nearest-company-level-v2'
 
 def words(value):
     text=''.join(c for c in unicodedata.normalize('NFKD',value.casefold()) if not unicodedata.combining(c))
@@ -27,6 +28,12 @@ def similar(name,company):
 
 def tax_ids(text):
     return {re.sub(r'\D','',m) for m in re.findall(r'(?<!\d)(?:\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}|\d{14})(?!\d)',text)}
+
+def in_requested_years(name,years):
+    found={int(y) for y in re.findall(r'(?<!\d)(?:19\d{2}|20\d{2})(?!\d)',name)}
+    annual_words={'ano','anos','exercicio','exercicios','contabil','contabilidade','fiscal','documentos','movimento','movimentos','arquivo','arquivos','extrato','extratos','balancete','balancetes','a'}
+    if not found or not set(words(name))<=annual_words:return True
+    return bool(found&set(years))
 
 def document_hint(content,name,target):
     """Apenas indício de localização, nunca validação financeira/fiscal."""
@@ -55,6 +62,8 @@ class FolderDiscovery:
           CREATE TABLE IF NOT EXISTS repository_folder_decisions(
             id TEXT PRIMARY KEY,repository_id TEXT NOT NULL,source_instance_id TEXT NOT NULL,company_code TEXT NOT NULL,
             fingerprint TEXT NOT NULL,kind TEXT NOT NULL,details_json TEXT NOT NULL,created_at TEXT NOT NULL,valid_until TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS repository_folder_search_versions(node_id TEXT PRIMARY KEY,strategy TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS repository_folder_search_history(id TEXT PRIMARY KEY,node_id TEXT NOT NULL,payload_json TEXT NOT NULL,archived_at TEXT NOT NULL);
         ''')
 
     def fingerprint(self,run,node):
@@ -66,7 +75,9 @@ class FolderDiscovery:
             company=self.db.execute('SELECT name,tax_id FROM source_company_directory WHERE instance_id=? AND external_id=?',
                 (run['source_instance_id'],run['company_code'])).fetchone()
             if not company or company['tax_id']!=run['tax_id']:raise ConnectorError(code='WORKFLOW_COMPANY_CHANGED')
-        raw=[dict(repository),config[0] if config else None,run['source_instance_id'],run['company_code'],company['tax_id'],company['name']]
+        root_context=dict(repository)
+        if root_context['provider']=='google-drive-desktop':root_context.pop('root_inode',None)
+        raw=[root_context,config[0] if config else None,run['source_instance_id'],run['company_code'],company['tax_id'],company['name']]
         # Creation timestamp/labels are harmless; never include credentials in this context.
         return hashlib.sha256(json.dumps(raw,sort_keys=True,default=str).encode()).hexdigest()
 
@@ -90,24 +101,46 @@ class FolderDiscovery:
         return bool(self.db.execute('''SELECT 1 FROM repository_folder_mappings WHERE repository_id=? AND folder_id=? AND enabled=1
             AND (source_instance_id<>? OR company_code<>?)''',(node['source_id'],folder,run['source_instance_id'],run['company_code'])).fetchone())
 
-    def _candidate(self,candidates,run,node,folder,name,reason):
+    def _company_index(self,run):
+        rows=self.db.execute("SELECT name,tax_id FROM source_company_directory WHERE instance_id=? AND tax_id<>? AND identity_state='unique_valid_format'",(run['source_instance_id'],run['tax_id'])).fetchall()
+        by_word={};by_tax=set()
+        for row in rows:
+            by_tax.add(row['tax_id'])
+            for word in set(words(row['name']))-GENERIC:by_word.setdefault(word,[]).append((row['name'],row['tax_id']))
+        return by_word,by_tax
+
+    @staticmethod
+    def _belongs_to_other_company(name,index):
+        by_word,by_tax=index
+        if tax_ids(name)&by_tax:return True
+        possibilities={tax for word in set(words(name))-GENERIC for company,tax in by_word.get(word,[]) if similar(name,company)}
+        return len(possibilities)==1
+
+    def _candidate(self,candidates,run,node,folder,name,reason,*,depth,scope_depth):
         existing=next((c for c in candidates if c['folder_id']==folder),None)
         if existing:
             if reason not in existing['reasons']:existing['reasons'].append(reason)
+            existing['scope_depth']=min(existing['scope_depth'],scope_depth)
             return
         if len(candidates)>=30:raise ConnectorError(code='WORKFLOW_DISCOVERY_CANDIDATE_LIMIT')
         candidates.append({'id':str(uuid4()),'folder_id':folder,'name':name,'reasons':[reason],
-            'conflict':self._conflict(run,node,folder),'requires_confirmation':not folder})
+            'depth':depth,'scope_depth':scope_depth,'conflict':self._conflict(run,node,folder),'requires_confirmation':not folder})
 
     def step(self,run,node):
         self._guard(run);fingerprint=self.fingerprint(run,node);row=self._get(node['id'])
+        version=self.db.execute('SELECT strategy FROM repository_folder_search_versions WHERE node_id=?',(node['id'],)).fetchone()
+        outdated=not version or version[0]!=SEARCH_STRATEGY
+        if row and row['decision_json'] and row['fingerprint']==fingerprint:
+            return self._apply(run,node,row,json.loads(row['decision_json']))
         if row and row['state']=='absent' and not self._absence_current(run,row):
             self.db.execute('DELETE FROM repository_folder_searches WHERE node_id=?',(node['id'],));row=None
-        if row is None or row['fingerprint']!=fingerprint:
+        if row is None or row['fingerprint']!=fingerprint or outdated:
+            if row:self.db.execute('INSERT OR IGNORE INTO repository_folder_search_history VALUES(?,?,?,?)',(row['search_id'],node['id'],json.dumps(row),timestamp()))
             cp={'pending':[{'id':'','name':'Pasta principal','depth':0,'cursor':None}],'seen':[''],'probes':[],
                 'pages':0,'folders':0,'documents':0,'errors':[]}
             self.db.execute('INSERT OR REPLACE INTO repository_folder_searches VALUES(?,?,?,?,?,?,?,?,NULL,?)',
                 (node['id'],run['id'],node['source_id'],str(uuid4()),fingerprint,'searching',json.dumps(cp),'[]',timestamp()))
+            self.db.execute('INSERT OR REPLACE INTO repository_folder_search_versions VALUES(?,?)',(node['id'],SEARCH_STRATEGY))
             row=self._get(node['id'])
             last=self.db.execute('''SELECT kind FROM repository_folder_decisions WHERE repository_id=? AND source_instance_id=?
                 AND company_code=? AND fingerprint=? AND valid_until>? ORDER BY created_at DESC LIMIT 1''',
@@ -134,7 +167,7 @@ class FolderDiscovery:
                 content=provider.download(context,item['id'],expected_etag=item['version'])
                 self._guard(run);cp['documents']+=1
                 hint=document_hint(content,item['name'],run['tax_id'])
-                if hint:self._candidate(candidates,run,node,item['folder'],item['folder_name'],hint)
+                if hint:self._candidate(candidates,run,node,item['folder'],item['folder_name'],hint,depth=item['depth'],scope_depth=item['depth'])
             elif cp['pending']:
                 current=cp['pending'][0]
                 if cp['pages']>=MAX_PAGES or len(cp['seen'])>10000:raise ConnectorError(code='WORKFLOW_DISCOVERY_LIMIT')
@@ -143,23 +176,26 @@ class FolderDiscovery:
                 self._guard(run);page=provider.list_directory(context,folder_id=current['id'],cursor=current['cursor']);self._guard(run)
                 cp['pages']+=1
                 matched=next((c for c in candidates if c['folder_id']==current['id']),None)
+                company_index=self._company_index(run)
                 for child in page.folders:
                     if child['id'] in cp['seen']:continue
                     cp['seen'].append(child['id']);cp['folders']+=1
                     name_match=similar(child['name'],run['company_name'])
                     cnpj_match=run['tax_id'] in tax_ids(child['name'])
-                    if name_match or cnpj_match:self._candidate(candidates,run,node,child['id'],child['name'],'CNPJ no nome da pasta' if cnpj_match else 'Nome compatível com a empresa')
+                    if name_match or cnpj_match:self._candidate(candidates,run,node,child['id'],child['name'],'CNPJ no nome da pasta' if cnpj_match else 'Nome compatível com a empresa',depth=current['depth']+1,scope_depth=current['depth'])
+                    elif self._belongs_to_other_company(child['name'],company_index):
+                        cp['other_company_folders']=cp.get('other_company_folders',0)+1;continue
                     if not matched:
                         if current['depth']>=8:cp['errors'].append('Limite de profundidade; busca parcial.')
                         elif not self._conflict(run,node,child['id']):cp['pending'].append({'id':child['id'],'name':child['name'],'depth':current['depth']+1,'cursor':None})
                 for resource in page.resources.resources:
                     name_match=similar(PurePosixPath(resource.name).stem,run['company_name'])
                     cnpj_match=run['tax_id'] in tax_ids(resource.name)
-                    if name_match or cnpj_match:self._candidate(candidates,run,node,current['id'],current['name'],'Arquivo com nome ou CNPJ compatível: '+resource.name[:200])
+                    if name_match or cnpj_match:self._candidate(candidates,run,node,current['id'],current['name'],'Arquivo com nome ou CNPJ compatível: '+resource.name[:200],depth=current['depth'],scope_depth=current['depth'])
                     identity_name=any(w in words(resource.name) for w in ['cnpj','cadastral','cadastro']) or ('contrato' in words(resource.name) and 'social' in words(resource.name))
                     if (identity_name or matched or cnpj_match) and 0<resource.size<=2*1024*1024 and PurePosixPath(resource.name.lower()).suffix in {'.pdf','.xml','.txt','.json','.csv'}:
                         if cp['documents']+len(cp['probes'])<MAX_PROBES and sum(p['folder']==current['id'] for p in cp['probes'])<3:
-                            cp['probes'].append({'id':resource.resource_id,'name':resource.name,'version':resource.version,'folder':current['id'],'folder_name':current['name']})
+                            cp['probes'].append({'id':resource.resource_id,'name':resource.name,'version':resource.version,'folder':current['id'],'folder_name':current['name'],'depth':current['depth']})
                 if page.resources.next_cursor:current['cursor']=page.resources.next_cursor
                 else:cp['pending'].pop(0)
         except ConnectorError as error:
@@ -175,6 +211,17 @@ class FolderDiscovery:
             if not probing and cp['pending']:cp['pending'].pop(0)
         cp.pop('inflight',None)
         cp['errors']=list(dict.fromkeys(cp['errors']))[:10]
+        # O nível de empresa mais próximo da raiz tem prioridade sobre arquivos
+        # históricos e árvores de outras empresas. Termine todas as páginas dos
+        # diretórios desse nível antes de decidir se há uma ou várias opções.
+        eligible=[c for c in candidates if not c['conflict']]
+        if eligible and not cp['errors']:
+            nearest=min(c['depth'] for c in eligible)
+            frontier=max(c['scope_depth'] for c in eligible if c['depth']==nearest)
+            document_based=frontier>=nearest
+            if not any(p['depth']<=frontier for p in cp['pending']) and not (document_based and any(p['depth']<=frontier for p in cp['probes'])):
+                candidates=[c for c in candidates if c['depth']==nearest]
+                cp['pending']=[];cp['probes']=[];cp['resolved_depth']=nearest
         state='searching' if cp['pending'] or cp['probes'] else ('incomplete' if cp['errors'] else 'choose' if candidates else 'not_found')
         self.db.execute('UPDATE repository_folder_searches SET state=?,checkpoint_json=?,candidates_json=?,updated_at=? WHERE node_id=?',
             (state,json.dumps(cp),json.dumps(candidates,ensure_ascii=False),timestamp(),node['id']))
@@ -241,15 +288,16 @@ class FolderDiscovery:
         return {'saved':True}
 
     def pending(self,identifier):
-        rows=self.db.execute('''SELECT s.* FROM repository_folder_searches s JOIN document_repositories r ON r.id=s.repository_id
-            WHERE s.run_id=? AND (s.decision_json IS NOT NULL OR s.state='absent') AND r.enabled=1''',(identifier,)).fetchall()
+        rows=self.db.execute('''SELECT s.*,v.strategy AS search_strategy FROM repository_folder_searches s JOIN document_repositories r ON r.id=s.repository_id
+            LEFT JOIN repository_folder_search_versions v ON v.node_id=s.node_id
+            WHERE s.run_id=? AND (s.decision_json IS NOT NULL OR s.state='absent' OR COALESCE(v.strategy,'legacy')<>?) AND r.enabled=1''',(identifier,SEARCH_STRATEGY)).fetchall()
         run=self.flow.row(identifier);result=set()
         for raw in rows:
             row=dict(raw)
+            mapped=self.db.execute('''SELECT 1 FROM repository_folder_mappings WHERE repository_id=? AND source_instance_id=? AND company_code=? AND enabled=1''',
+                (row['repository_id'],run['source_instance_id'],run['company_code'])).fetchone()
             if row['decision_json']:result.add(row['node_id'])
-            elif not self._absence_current(run,row) and not self.db.execute('''SELECT 1 FROM repository_folder_mappings
-                WHERE repository_id=? AND source_instance_id=? AND company_code=? AND enabled=1''',
-                (row['repository_id'],run['source_instance_id'],run['company_code'])).fetchone():result.add(row['node_id'])
+            elif not mapped and (row['search_strategy']!=SEARCH_STRATEGY or row['state']=='absent' and not self._absence_current(run,row)):result.add(row['node_id'])
         return result
 
     def failed(self,node_id,code):
@@ -258,6 +306,10 @@ class FolderDiscovery:
         cp=json.loads(row['checkpoint_json']);cp['last_error_code']=code
         cp['errors']=list(dict.fromkeys(cp['errors']+['Não foi possível concluir a leitura ou aplicar toda a escolha. Confira o acesso e as pastas antes de tentar novamente.']))[:10]
         self.db.execute("UPDATE repository_folder_searches SET state='incomplete',decision_json=NULL,checkpoint_json=? WHERE node_id=?",(json.dumps(cp),node_id))
+        version=self.db.execute('SELECT strategy FROM repository_folder_search_versions WHERE node_id=?',(node_id,)).fetchone()
+        if not version or version[0]!=SEARCH_STRATEGY:
+            self.db.execute('INSERT OR REPLACE INTO repository_folder_search_versions VALUES(?,?)',(node_id,SEARCH_STRATEGY))
+            self.db.execute("UPDATE repository_folder_searches SET fingerprint='retry-after-source-review' WHERE node_id=?",(node_id,))
 
     def snapshot(self,node_id):
         row=self._get(node_id)

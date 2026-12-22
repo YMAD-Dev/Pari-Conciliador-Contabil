@@ -48,6 +48,92 @@ class FolderDiscoveryTests(unittest.TestCase):
         self.assertEqual(self.app.db.execute('SELECT COUNT(*) FROM staged_documents').fetchone()[0],1)
         self.assertTrue(json.loads(self.app.db.execute('SELECT details_json FROM repository_folder_decisions').fetchone()[0])['automatic'])
 
+    def test_root_match_is_used_without_entering_other_company_trees(self):
+        target=self.input/'Horizonte Remoções';target.mkdir()
+        (self.input/'Outra empresa'/'Historico'/'2019').mkdir(parents=True)
+        original=FilesystemDocumentRepository.list_directory;visited=[]
+        def browse(adapter,context,**kwargs):
+            visited.append(kwargs.get('folder_id',''))
+            if kwargs.get('folder_id','').startswith('Outra empresa'):raise AssertionError('Unrelated company tree must not be scanned')
+            return original(adapter,context,**kwargs)
+        identifier=self.create()
+        with patch.object(FilesystemDocumentRepository,'list_directory',new=browse):self.finish(identifier)
+        self.assertEqual(self.node(identifier)['state'],'succeeded')
+        self.assertEqual(self.node(identifier)['discovery']['pages'],1)
+        self.assertFalse(any(p.startswith('Outra empresa') for p in visited))
+
+    def test_every_root_page_is_checked_before_assuming_a_unique_option(self):
+        for name in ['Horizonte Remoções Matriz','Horizonte Remoções Filial']:(self.input/name).mkdir()
+        original=FilesystemDocumentRepository.list_directory
+        def browse(adapter,context,**kwargs):adapter.page_size=1;return original(adapter,context,**kwargs)
+        identifier=self.create()
+        with patch.object(FilesystemDocumentRepository,'list_directory',new=browse):self.finish(identifier)
+        self.assertEqual(len(self.node(identifier)['discovery']['candidates']),2)
+        self.assertEqual(self.node(identifier)['discovery']['state'],'choose');self.assertFalse(self.mappings())
+
+    def test_existing_company_directory_prevents_search_inside_known_other_company(self):
+        (self.input/'Outra Companhia'/'Documentos'/'2025').mkdir(parents=True)
+        self.app.db.execute('INSERT INTO source_company_directory VALUES(?,?,?,?,?,?)',('source','99','OUTRA COMPANHIA LTDA','11222333000181','unique_valid_format','2026-01-01T00:00:00+00:00'))
+        identifier=self.create();self.finish(identifier)
+        self.assertEqual(self.node(identifier)['discovery']['pages'],1)
+        self.assertEqual(self.node(identifier)['discovery']['state'],'not_found')
+
+    def test_collection_uses_requested_years_without_reading_old_year_directories(self):
+        target=self.input/'Horizonte Remoções';target.mkdir()
+        for year in [2019,2020,2025,2026]:
+            folder=target/str(year);folder.mkdir()
+            (folder/'bank.csv').write_text(f'company_tax_id;bank_account;external_id;date;amount;reference;description\n04252011000110;bank-1;txn-{year};{year}-01-02;-10.00;;Synthetic\n',encoding='utf-8')
+        identifier=self.flow.create({'source_instance_id':'source','company_code':'42','years':[2025,2026],'fiscal_authorized':False})['id'];self.finish(identifier)
+        node=self.node(identifier)
+        self.assertEqual((node['progress']['documents'],node['progress']['skipped_year_folders']),(2,2))
+        origins=[r[0] for r in self.app.db.execute('SELECT resource_id FROM staged_document_sources')]
+        self.assertEqual(len(origins),2);self.assertTrue(all('/2025/' in p or '/2026/' in p for p in origins))
+
+    def test_google_drive_session_inode_is_refreshed_on_same_approved_path_and_volume(self):
+        stat=self.input.stat()
+        self.app.db.execute("UPDATE document_repositories SET provider='google-drive-desktop',root_inode=? WHERE id=?",(str(stat.st_ino+1),self.repo['id']))
+        provider,context=self.app.repositories._adapter(self.repo['id']);provider.list_directory(context,folder_id='',cursor=None)
+        row=self.app.repositories._row(self.repo['id'])
+        self.assertEqual((row['root_device'],row['root_inode']),(str(stat.st_dev),str(stat.st_ino)))
+        self.assertEqual(row['root_path'],str(self.input.resolve()))
+
+    def test_google_drive_volume_change_remains_blocked(self):
+        stat=self.input.stat()
+        self.app.db.execute("UPDATE document_repositories SET provider='google-drive-desktop',root_device=? WHERE id=?",(str(stat.st_dev+1),self.repo['id']))
+        with self.assertRaises(ConnectorError) as error:self.app.repositories._adapter(self.repo['id'])
+        self.assertEqual(error.exception.code,'REPOSITORY_ROOT_CHANGED')
+
+    def test_legacy_stalled_search_is_resumed_from_company_level_and_history_preserved(self):
+        (self.input/'Horizonte Remoções').mkdir()
+        identifier=self.create();run=self.flow.row(identifier);node=next(n for n in self.flow.nodes(identifier) if n['kind']=='repository')
+        cp={'pending':[{'id':'Outra empresa/2019','name':'2019','depth':2,'cursor':None}],'seen':[],'probes':[],'pages':277,'folders':1287,'documents':0,'errors':[]}
+        self.app.db.execute('INSERT INTO repository_folder_searches VALUES(?,?,?,?,?,?,?,?,NULL,?)',(node['id'],identifier,self.repo['id'],'legacy-search',self.flow.discovery.fingerprint(run,node),'searching',json.dumps(cp),'[]','2026-01-01T00:00:00+00:00'))
+        result=self.flow.discovery.step(run,node)
+        self.assertEqual(result['state'],'queued');self.assertEqual(self.mappings()[0]['folder_id'],'Horizonte Remoções')
+        self.assertEqual(self.flow.discovery.snapshot(node['id'])['pages'],1)
+        self.assertEqual(self.app.db.execute('SELECT COUNT(*) FROM repository_folder_search_history').fetchone()[0],1)
+
+    def test_strategy_upgrade_preserves_a_valid_user_absence_decision(self):
+        identifier=self.create();self.finish(identifier);self.choose(identifier,'absent');self.finish(identifier)
+        self.app.db.execute('DELETE FROM repository_folder_search_versions')
+        self.assertIn(identifier,self.flow.ready({})['ids'])
+        with patch.object(FilesystemDocumentRepository,'list_directory',side_effect=AssertionError('Do not ask again or rescan confirmed absence')):
+            self.finish(identifier)
+        self.assertEqual(self.node(identifier)['discovery']['state'],'absent')
+
+    def test_strategy_upgrade_applies_an_already_recorded_user_choice(self):
+        for name in ['Horizonte Remoções Matriz','Horizonte Remoções Filial']:(self.input/name).mkdir()
+        identifier=self.create();self.finish(identifier);choice=self.node(identifier)['discovery']['candidates'][0]
+        self.choose(identifier,'select',[choice['id']]);self.app.db.execute('DELETE FROM repository_folder_search_versions')
+        self.finish(identifier)
+        self.assertEqual(self.mappings()[0]['folder_id'],choice['location'])
+
+    def test_failed_legacy_upgrade_waits_for_source_repair_without_busy_retry(self):
+        identifier=self.create();self.finish(identifier);node=self.node(identifier)
+        self.app.db.execute('DELETE FROM repository_folder_search_versions')
+        self.flow.discovery.failed(node['id'],'CURRENT_COMPANY_ELIGIBILITY_REQUIRED')
+        self.assertFalse(self.flow.discovery.pending(identifier))
+
     def test_two_candidates_wait_for_explicit_selection_and_resume(self):
         for name in ['Horizonte Remoções Matriz','Horizonte Remoções Filial']:(self.input/name).mkdir()
         identifier=self.create();self.finish(identifier);node=self.node(identifier)

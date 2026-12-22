@@ -15,6 +15,10 @@ O botão de **confirmações** na barra do fluxo abre as etapas que precisam de 
 
 Compara os nomes após normalizar acentos, maiúsculas, pontuação, prefixos numéricos e sufixos societários. Considera abreviações por palavras distintivas em comum e pequenas diferenças de grafia. CNPJ no nome de pasta ou arquivo e documentos de identificação ajudam a localizar opções mesmo quando a pasta possui um código genérico.
 
+A busca prioriza o nível de empresa mais próximo da raiz autorizada e confere todas as páginas desse nível antes de escolher. Se encontra uma única pasta compatível ali, vincula e inicia a coleta sem continuar percorrendo o acervo das demais empresas. Se encontra alternativas naquele nível, pede a escolha. Só amplia a pesquisa quando o nível consultado não resolve a localização. O diretório contábil conhecido também ajuda a reconhecer e deixar de percorrer pastas de outras empresas.
+
+Depois do vínculo, a coleta usa os anos que já foram informados na solicitação. Pastas anuais reconhecíveis de outros exercícios ficam fora da fila; não é necessário indicar manualmente cada ano ou arquivo. Documentos sem organização anual reconhecível continuam sendo conferidos pela identidade e pelas datas de seu conteúdo.
+
 A leitura de conteúdo é delimitada: documentos com nomes de cadastro/CNPJ/contrato social e alguns arquivos da pasta candidata, nos formatos PDF, XML, TXT, JSON ou CSV. O documento original não é alterado. Encontrar um CNPJ em um documento é indício de localização, sem aprovação de titularidade contábil, assinatura ou fechamento.
 
 A pesquisa usa os adaptadores existentes de pastas locais/rede, Google Drive para computador e Microsoft 365, dentro da raiz autorizada de cada fonte. Não varre o computador inteiro e não amplia a autorização do serviço. Uma pasta já vinculada a outra empresa é sinalizada e não é reassociada automaticamente. A raiz compartilhada de uma fonte também exige confirmação quando a evidência encontra um arquivo diretamente nela.
@@ -29,4 +33,4 @@ Pastas candidatas não são percorridas recursivamente durante a descoberta; a c
 
 ## Verificação
 
-`npm run test:discovery -- <release>` executa o aplicativo portátil com dados sintéticos: pasta única vinculada automaticamente, duas opções exigindo seleção, confirmação explícita de ausência, coleta após escolha, decisões preservadas após reabrir e resultado financeiro pendente quando faltam saldos ou cobertura.
+`npm run test:discovery -- <release>` executa o aplicativo portátil com dados sintéticos: uma pasta compatível após a primeira página, 120 árvores de outras empresas que não devem atrasar a resolução, exclusão de pastas anuais fora do pedido, duas opções exigindo seleção, confirmação explícita de ausência, coleta após escolha, decisões preservadas após reabrir e resultado financeiro pendente quando faltam saldos ou cobertura.

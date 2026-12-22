@@ -10,7 +10,7 @@ import sqlite3
 from uuid import uuid4
 
 from pari_sdk.contracts import ConnectorContext, ConnectorError
-from pari_sdk.filesystem import FilesystemDocumentRepository, relative_parts
+from pari_sdk.filesystem import FilesystemDocumentRepository, relative_parts, is_link
 from .packages import SECRET_MARKERS
 
 
@@ -78,8 +78,24 @@ class RepositoryService:
             provider=NativeDocumentRepository(row['id'],self.transport,self.directory/'CloudIncoming')
             context=ConnectorContext(organization_id='local-workspace',instance_id=row['id'],company_ids=frozenset(),granted_permissions=frozenset({'documents.browse','documents.read'}))
             return provider,context
-        provider=FilesystemDocumentRepository(Path(row['root_path']),organization_id='local-workspace',
-            repository_id=row['id'],instance_id=row['id'],root_identity=(int(row['root_device']),int(row['root_inode'])))
+        identity=(int(row['root_device']),int(row['root_inode']))
+        root=Path(row['root_path'])
+        if row['provider']=='google-drive-desktop':
+            # DriveFS inode numbers are session-local. The approved canonical
+            # path and mounted volume remain the persistent authorization;
+            # each adapter still pins the current object for its whole I/O.
+            try:
+                canonical=root.resolve(strict=True);info=canonical.lstat()
+            except OSError:raise ConnectorError(code='REPOSITORY_UNAVAILABLE',retryable=True) from None
+            if os.path.normcase(str(canonical))!=os.path.normcase(row['root_path']) or is_link(info) or info.st_dev!=identity[0]:
+                raise ConnectorError(code='REPOSITORY_ROOT_CHANGED')
+            identity=(info.st_dev,info.st_ino)
+        provider=FilesystemDocumentRepository(root,organization_id='local-workspace',
+            repository_id=row['id'],instance_id=row['id'],root_identity=identity)
+        if row['provider']=='google-drive-desktop' and str(identity[1])!=row['root_inode']:
+            changed=self.db.execute('UPDATE document_repositories SET root_inode=? WHERE id=? AND root_inode=? AND root_device=? AND enabled=1',
+                (str(identity[1]),row['id'],row['root_inode'],row['root_device'])).rowcount
+            if changed:self.audit('repository.virtual-root.refreshed',row['id'])
         context=ConnectorContext(organization_id='local-workspace',instance_id=row['id'],company_ids=frozenset(),
                                  granted_permissions=frozenset({'documents.browse','documents.read'}))
         return provider,context
