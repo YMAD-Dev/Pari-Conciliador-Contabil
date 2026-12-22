@@ -138,3 +138,101 @@
 .folder-candidate input{margin-top:4px;flex-shrink:0}.folder-candidate>span{min-width:0;overflow-wrap:anywhere}
 .folder-candidate strong,.folder-candidate small{display:block}.folder-candidate small{color:#526178;font-size:10px}
 .folder-discovery-actions{display:grid;gap:9px}.folder-discovery-actions .button{font-size:11px}
+
+/* The reconciliation workspace is the canvas; controls float above its bottom. */
+.workflow-immersive{height:100dvh;min-height:0;overflow:hidden}
+.workflow-immersive .main-column{height:100dvh;min-height:0;margin-left:0}
+.workflow-immersive .workspace-content{height:100%;max-width:none;padding:0;margin:0}
+.workflow-immersive .sidebar:not(.is-open){display:none}
+.workflow-immersive .sidebar.is-open{display:flex;transform:none;z-index:12}
+.workflow-immersive .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:11;border:0;background:#0008}
+.workflow-immersive .mobile-menu-close{display:inline-flex}
+.workflow-immersive .workflow-page{height:100%;min-height:0;gap:0;position:relative;isolation:isolate;background:#0b0e14}
+.workflow-immersive .workflow-body{border:0;border-radius:0;min-height:0;height:100%}
+.workflow-immersive .workflow-stage .workflow-canvas{min-height:0}
+.workflow-immersive .workflow-inspector{position:absolute;right:0;top:0;bottom:0;z-index:7;width:min(355px,100%);box-shadow:-12px 0 30px #0003}
+.workflow-immersive .workflow-stage .react-flow__controls{bottom:140px;right:12px;left:auto}
+.workflow-immersive .controls-collapsed .react-flow__controls{bottom:64px}
+.workflow-immersive .react-flow__controls button{width:30px;height:30px;color:#dae5f5}
+.workflow-immersive .workflow-stage .react-flow__edge-path{stroke-dasharray:1 7;stroke-linecap:round;stroke-width:2;vector-effect:non-scaling-stroke}
+.workflow-beam-pulse{animation:none;filter:none}
+.workflow-beam-dot{fill:#82bbff;filter:drop-shadow(0 0 4px #4d98ff)}
+.workflow-stage .state-running .react-flow__handle{background:#8fc5ff;box-shadow:0 0 8px #4d98ff;animation:workflow-port 1.6s ease-in-out infinite}
+@keyframes workflow-port{50%{box-shadow:0 0 12px #4d98ff}}
+.workflow-dock{position:absolute;z-index:5;bottom:12px;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:1160px;border:1px solid #38465c;border-radius:11px;background:#111a28f5;box-shadow:0 10px 35px #0005;padding:4px 8px;color:#dae7f9}
+.workflow-dock-rail{display:flex;align-items:center;gap:10px;min-height:32px}
+.workflow-dock-company{font-size:10px;color:#bfcee2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.workflow-dock .button{font-size:10px;min-height:30px;padding:5px 8px;gap:5px}
+.workflow-dock .button.quiet,.workflow-dock .button.secondary{background:#182537;border-color:#36475e;color:#e0eafa}
+.workflow-dock .button:hover{filter:brightness(1.15)}
+.dock-toggle{display:grid;place-items:center;width:30px;height:30px;background:#1c2a3d;color:#dce9fb;border:1px solid #3a4b63;border-radius:6px;flex-shrink:0}
+.workflow-dock .workflow-toolbar{gap:8px;min-height:38px;margin-top:4px}
+.workflow-dock .workflow-picker{min-width:140px;max-width:290px}
+.workflow-dock .workflow-picker select{min-height:30px;font-size:10px;padding:5px 8px;background:#182537;border-color:#3c4d64;color:#dce9fb}
+.workflow-dock .workflow-toolbar-actions{gap:4px;flex-wrap:wrap}
+.workflow-dock .workflow-view-switch{margin:0;border-color:#36475e;background:#182537;padding:2px}
+.workflow-dock .workflow-view-switch button{font-size:10px;padding:4px 7px;min-height:26px;color:#b7c9e2}
+.workflow-dock .workflow-view-switch button[aria-pressed=true]{background:#234572;color:#e3efff}
+.workflow-dock-activity{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:6px 2px 3px;font:10px/1.6 ui-monospace,monospace;color:#a7c5eb}
+.workflow-dock-activity p{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workflow-dock-activity>span{white-space:nowrap;color:#b9c9df}
+.workflow-problem{position:absolute;z-index:6;top:12px;left:12px;max-width:calc(100% - 24px);padding:10px 14px;background:#fff4dc;color:#744715;border-radius:8px;font-size:12px}
+.workflow-immersive .workflow-empty{background-color:#0b0e14;background-image:radial-gradient(#303744 1px,transparent 1px);color:#e1eafa;padding-bottom:120px}
+.workflow-immersive .workflow-empty p{color:#afc0d7}
+.workflow-immersive .workflow-list{padding-bottom:155px}
+@media(max-width:700px){.workflow-dock{bottom:8px;max-height:46dvh;overflow:auto}.workflow-dock .workflow-toolbar{gap:6px}.workflow-dock .workflow-toolbar-actions{width:auto;justify-content:flex-start}.workflow-dock .workflow-picker{flex-basis:65%;max-width:none}.workflow-dock-activity>span{display:none}.workflow-dock-company{font-size:9px}.workflow-immersive .workflow-stage .react-flow__controls{bottom:205px}.workflow-immersive .controls-collapsed .react-flow__controls{bottom:60px}}
+@media(prefers-reduced-motion:reduce){.workflow-stage .state-running .react-flow__handle{animation:none}}
+
+/* Visual reference: continuous navy canvas, luminous ports, gold data sources. */
+.workflow-immersive .workflow-page,.workflow-stage,.workflow-stage .react-flow{background:#020a14}
+.workflow-stage .react-flow__node.pari-flow-node{border-color:#4b79a7;border-radius:16px;padding:14px 13px;background:linear-gradient(135deg,#071524,#050d18);box-shadow:inset 0 1px 12px #5c9ddd08,0 5px 16px #0005}
+.workflow-stage .flow-node-content{min-height:49px;gap:11px}
+.workflow-stage .flow-node-content strong{font-size:14px;font-weight:650;line-height:1.35;color:#f1f6ff}
+.workflow-stage .flow-node-content small{font-size:11px;color:#bdcfe5;margin-top:3px}
+.workflow-stage .flow-node-kind{font-size:9px;letter-spacing:.4px;color:#ccdbee;margin-bottom:4px}
+.workflow-stage .flow-node-icon{width:40px;height:40px;border-radius:50%;background:#102341;color:#72b4ff}
+.workflow-stage .kind-accounting .flow-node-icon,.workflow-stage .kind-financial .flow-node-icon,.workflow-stage .kind-fiscal .flow-node-icon{background:#332c13;color:#ffd044}
+.workflow-stage .kind-repository.state-succeeded .flow-node-icon,.workflow-stage .kind-scope .flow-node-icon{background:#043d33;color:#02daa5}
+.workflow-stage .kind-repository .flow-node-icon{background:#123526;color:#48d6a3}
+.workflow-stage .react-flow__node.state-needs_attention,.workflow-stage .react-flow__node.state-blocked{border-color:#81724e}
+.workflow-stage .react-flow__node.state-running{border-color:#5daaff;box-shadow:0 0 22px #2487f51c,inset 0 1px 10px #64b8ff0c}
+.workflow-stage .react-flow__handle{width:9px;height:9px;background:#6db4ff;border:1px solid #4b8fe1;box-shadow:0 0 7px #3c91ee88}
+.workflow-immersive .workflow-stage .react-flow__edge-path{stroke:#528fc9;stroke-width:2;stroke-dasharray:1 8}
+.workflow-stage .edge-succeeded .react-flow__edge-path{stroke:#528fc9}
+.workflow-beam-dot{fill:#83c3ff;filter:drop-shadow(0 0 4px #288aff)}
+.workflow-dock{top:0;bottom:auto;left:0;transform:none;width:100%;max-width:none;border:0;border-bottom:1px solid #23344b;border-radius:0;background:#050e1bf5;padding:10px 22px;box-shadow:none}
+.workflow-dock:has(>#workflow-dock-controls[hidden]){display:none}
+.workflow-dock .workflow-toolbar{margin:0;min-height:38px;gap:12px;flex-wrap:wrap}
+.workflow-title{display:flex;align-items:center;gap:10px;color:#edf3fc;font-size:18px;font-weight:700;white-space:nowrap}
+.workflow-title svg{color:#ffc332}
+.workflow-dock .workflow-picker{max-width:400px;min-width:160px}
+.workflow-dock .workflow-picker select{border-radius:20px;background:#0c1a2b;font-size:11px;padding:7px 12px;min-height:34px}
+.workflow-dock .button{background:#071321;border:1px solid #273c58;color:#e1ebfa;min-height:34px;font-size:11px;padding:6px 10px}
+.workflow-dock .button.primary{background:#0c2d5c;border-color:#2362ba}
+.workflow-dock .workflow-toolbar-actions{margin-left:auto}
+.workflow-dock .workflow-view-switch{background:transparent;border:0;gap:6px}
+.workflow-dock .workflow-view-switch button{min-height:34px;border:1px solid #273c58;border-radius:8px;background:#071321;color:#e1ebfa;padding:5px 10px}
+.workflow-dock .workflow-view-switch button[aria-pressed=true]{border-color:#2362ba;background:#0c2d5c}
+.workflow-status-bar{position:absolute;z-index:5;bottom:22px;left:26px;right:26px;display:flex;gap:16px;align-items:center;min-height:68px;border:1px solid #2c425e;border-radius:14px;padding:12px 16px;background:linear-gradient(110deg,#071423,#050e1b);box-shadow:0 8px 25px #0003;color:#e5efff}
+.workflow-status-message{display:flex;align-items:center;gap:12px;flex:1;min-width:0;font-size:12px}
+.workflow-status-message .pipeline-live{flex-shrink:0;width:9px;height:9px;background:#04c992;box-shadow:0 0 0 6px #04c99215}
+.workflow-status-message p{margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.workflow-status-metrics{display:flex;gap:24px;margin:0;border-left:1px solid #2c425e;padding-left:24px;flex-shrink:0}
+.workflow-status-metrics>div{display:grid;grid-template-columns:24px auto;column-gap:10px;align-items:start}
+.workflow-status-metrics svg{grid-row:span 2;color:#b5c7e0;margin-top:2px}
+.workflow-status-metrics dt{font-size:9px;color:#bdcfe5}
+.workflow-status-metrics dd{margin:3px 0 0;font-size:14px;font-weight:650;color:#f0f5ff}
+.workflow-immersive .workflow-stage .react-flow__controls{bottom:120px;right:auto;left:18px}
+.workflow-immersive .controls-collapsed .react-flow__controls{bottom:120px}
+.workflow-stage .react-flow__minimap{top:78px}
+.workflow-progress-panel{position:absolute;right:26px;top:88px;z-index:1;min-width:230px;border:1px solid #263d57;border-radius:16px;padding:14px 16px;background:linear-gradient(120deg,#071321,#040c17);color:#e0edff}
+.workflow-progress-panel>div:first-child{display:flex;justify-content:space-between;gap:20px;font-size:11px}
+.workflow-progress-panel span{display:flex;align-items:center;gap:9px}
+.workflow-progress-panel strong{font-size:14px}
+.workflow-progress-panel small{display:block;font-size:9px;margin-top:7px;color:#adc0d9}
+.workflow-progress-segments{display:flex;gap:3px;margin-top:12px}
+.workflow-progress-segments i{height:6px;min-width:5px;flex:1;background:#344253;border-radius:4px}
+.workflow-progress-segments .done{background:#04c992}.workflow-progress-segments .active{background:#4e9eff}
+@media(max-width:700px){.workflow-progress-panel{display:none}}
+@media(max-width:1100px){.workflow-status-metrics{gap:14px;padding-left:14px}.workflow-status-metrics svg{display:none}.workflow-status-metrics>div{grid-template-columns:1fr}.workflow-title{font-size:15px}.workflow-dock{padding:8px 12px}}
+@media(max-width:700px){.workflow-dock{max-height:40dvh;padding:8px 12px;overflow:auto}.workflow-dock .workflow-toolbar{gap:6px}.workflow-title{font-size:14px}.workflow-title svg{width:20px}.workflow-dock .workflow-picker{max-width:none;flex-basis:50%;min-width:140px}.workflow-dock .workflow-toolbar-actions{margin:0}.workflow-status-bar{bottom:10px;left:10px;right:10px;gap:8px;padding:10px;min-height:58px}.workflow-status-metrics{display:none}.workflow-status-message{font-size:10px}.workflow-immersive .workflow-stage .react-flow__controls,.workflow-immersive .controls-collapsed .react-flow__controls{bottom:88px}.workflow-status-bar .dock-toggle{width:28px;height:28px}}

@@ -353,12 +353,36 @@ test('pipeline anima somente atividade real e respeita redução de movimento',a
   });
   await page.getByRole('button',{name:'Conciliações',exact:true}).click();
   await expect(page.locator('.workflow-beam-pulse')).toHaveCount(2);
-  await expect(page.locator('.pipeline-footer')).toContainText('32');await expectAccessible(page);
+  await expect(page.locator('.workflow-beam-dot')).toHaveCount(6);
+  const dot=page.locator('.workflow-beam-dot').first();
+  const initial=await dot.evaluate(el=>{const m=(el as SVGGraphicsElement).getCTM();return `${m?.e},${m?.f}`;});
+  await expect.poll(()=>dot.evaluate(el=>{const m=(el as SVGGraphicsElement).getCTM();return `${m?.e},${m?.f}`;})).not.toBe(initial);
+  await expect(page.locator('.react-flow__edge-path').first()).toHaveCSS('stroke-dasharray','1px, 8px');
+  await expect(page.locator('.topbar')).toHaveCount(0);
+  await expect(page.locator('.workflow-heading')).toHaveCount(0);
+  const viewport=await page.locator('.workflow-canvas').boundingBox();
+  const screen=page.viewportSize()!;
+  expect(viewport!.x).toBe(0);expect(viewport!.y).toBe(0);
+  expect(viewport!.width).toBe(screen.width);expect(viewport!.height).toBe(screen.height);
+  await expect(page.locator('.workflow-status-bar')).toContainText('32');await expectAccessible(page);
   await page.screenshot({path:'test-results/pipeline-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Ocultar controles'}).click();
+  await expect(page.getByRole('button',{name:'Expandir controles'})).toHaveAttribute('aria-expanded','false');
+  await expect(page.getByRole('button',{name:'Pausar',exact:true})).toBeHidden();
+  await expectAccessible(page);
+  await page.getByRole('button',{name:'Abrir navegação',exact:true}).click();
+  await expect(page.getByRole('navigation',{name:'Navegação principal'})).toBeVisible();
+  await page.getByRole('button',{name:'Fechar menu',exact:true}).click();
+  await page.getByRole('button',{name:'Expandir controles'}).focus();await page.keyboard.press('Enter');
+  await expect(page.getByRole('button',{name:'Pausar',exact:true})).toBeVisible();
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(page.locator('.workflow-beam-pulse').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.workflow-beam-pulse')).toHaveCount(0);
   await page.evaluate(()=>{const v=(window as unknown as {__workflowFixture:{selected:{state:string}}}).__workflowFixture;v.selected.state='paused';(window as unknown as Record<string,unknown>).__workflowFixture=structuredClone(v);});
   await expect(page.locator('.workflow-beam-pulse')).toHaveCount(0);
+  await page.setViewportSize({width:390,height:844});await expectAccessible(page);
+  await page.getByRole('button',{name:'Ocultar controles'}).click();
+  await expect(page.getByRole('button',{name:'Expandir controles'})).toBeInViewport();
+  await page.screenshot({path:'test-results/pipeline-mobile.png',fullPage:true});
 });
 
 for(const discoveryState of ['choose','not_found','incomplete','searching'])test(`descoberta de pasta ${discoveryState} apresenta confirmação contextual acessível`,async({page})=>{

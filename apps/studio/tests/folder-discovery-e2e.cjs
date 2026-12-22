@@ -11,7 +11,15 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   async function launch(){app=await electron.launch({executablePath:path.join(release,'Pari-win32-x64/Pari.exe'),env});page=await app.firstWindow();await page.getByRole('button',{name:'Conciliações',exact:true}).click();}
   const snapshot=()=>page.evaluate(async()=>{const r=await window.pari.invoke('workflow.snapshot',{});if(!r.ok)throw Error('Snapshot failed');return r.data;});
   const node=async label=>(await snapshot()).nodes.find(n=>n.label===label);
-  await launch();await page.getByRole('button',{name:'Nova automação',exact:true}).click();await page.getByLabel('Empresa para conciliar').selectOption('42');await page.getByLabel('Anos da conciliação').fill('2024,2025');await page.getByRole('button',{name:'Iniciar automação',exact:true}).click();
+  await launch();
+  await expect(page.locator('.topbar')).toHaveCount(0);
+  const screen=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
+  const area=await page.locator('.workflow-canvas').boundingBox();
+  assert.equal(area.x,0);assert.equal(area.y,0);assert.equal(area.width,screen.width);assert.equal(area.height,screen.height);
+  await page.getByRole('button',{name:'Ocultar controles'}).click();
+  await expect(page.getByRole('button',{name:'Nova automação',exact:true})).toBeHidden();
+  await page.getByRole('button',{name:'Expandir controles'}).click();
+  await page.getByRole('button',{name:'Nova automação',exact:true}).click();await page.getByLabel('Empresa para conciliar').selectOption('42');await page.getByLabel('Anos da conciliação').fill('2024,2025');await page.getByRole('button',{name:'Iniciar automação',exact:true}).click();
   await expect.poll(async()=>(await node('Arquivo de empresas'))?.discovery?.state,{timeout:90000}).toBe('choose');
   await expect.poll(async()=>(await node('Fonte vazia'))?.discovery?.state,{timeout:90000}).toBe('not_found');
   await expect.poll(async()=>(await node('Pasta identificável'))?.state,{timeout:90000}).toBe('succeeded');
@@ -37,5 +45,5 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   await page.getByRole('button',{name:'Lista',exact:true}).click();await page.getByRole('button',{name:/Fonte vazia/}).click();
   await page.screenshot({path:path.join(scratch,'folder-discovery.png'),fullPage:false});
   console.log(JSON.stringify({status:'PASS',synthetic:true,automatic_unique_folder:true,nearest_level_complete_pagination:true,unrelated_company_trees_not_traversed:120,old_years_excluded:2,ambiguous_requires_user:true,explicit_absence:true,persisted_decisions_after_restart:true,automatic_resume_and_collection:true,pending_financial_coverage_preserved:true,scratch}));
- }finally{if(app)await app.close();}
+ }catch(error){if(page){await page.screenshot({path:path.join(scratch,'failure.png'),fullPage:true}).catch(()=>{});await fs.writeFile(path.join(scratch,'failure.html'),await page.content().catch(()=>''));}console.error('E2E_SCRATCH='+scratch);throw error;}finally{if(app)await app.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

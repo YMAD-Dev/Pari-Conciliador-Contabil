@@ -20,7 +20,9 @@ flowchart LR
 
 ## Preparar as fontes
 
-O painel de fluxo usa conexões arredondadas e pulsos inspirados nas referências visuais **AI Agent Pipeline** e **Animated Beam** fornecidas ao projeto. Os pulsos representam etapas em execução e param ao pausar o fluxo ou perder a atualização. A preferência do sistema por movimento reduzido substitui os pulsos por conexões estáticas. Os contadores e a atividade recente vêm da execução persistida; não há métricas simuladas no fluxo real. A lista continua disponível para teclado e telas pequenas.
+O fluxo ocupa toda a área interna da janela, inclusive o espaço antes reservado ao título, caminho e avatar. A barra compacta na parte inferior reúne empresa, exercícios, estado, ações e atividade recente. **Ocultar controles** recolhe a barra; **Expandir controles** a reabre. **Menu** abre a navegação geral sobre o canvas. Os demais módulos mantêm sua navegação habitual.
+
+As ligações são pontilhadas, com pontos luminosos que percorrem o trajeto e pulsam, conforme as referências visuais **AI Agent Pipeline** e **Animated Beam** fornecidas ao projeto. Os pontos representam etapas em execução e param ao pausar o fluxo ou perder a atualização. A preferência do sistema por movimento reduzido mantém as conexões estáticas. Os contadores e a atividade recente vêm da execução persistida; não há métricas simuladas no fluxo real. A lista continua disponível para teclado e telas pequenas.
 
 As confirmações de pasta mostram **Empresa** e **Fonte consultada**. Confirmar ausência no OneDrive, por exemplo, refere-se apenas à pasta dessa empresa naquele repositório configurado; não desativa Alterdata, Nibo ou rede. Quem já sabe que não há pasta pode confirmar durante uma busca sem erros, encerrando a varredura daquela fonte. Falha de acesso continua separada de ausência, e nenhuma declaração de pasta ausente aprova a conciliação financeira.
 
