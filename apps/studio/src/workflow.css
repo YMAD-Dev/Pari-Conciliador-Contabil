@@ -285,3 +285,12 @@
 .workflow-page:has(.survey-phases) .workflow-list{padding-top:155px}
 @media(max-width:700px){.workflow-immersive .workflow-list{padding-top:140px}.workflow-page:has(.survey-phases) .workflow-list{padding-top:215px}}
 @media(prefers-reduced-motion:reduce){.survey-authorization.is-error{animation:none}}
+/* Reserve overlay space for the same floating navigation used on every page. */
+.workflow-dock{top:78px;background:#050e1bed;border-top:1px solid #23344b}
+.survey-phases{top:150px}
+.workflow-progress-panel{top:164px}
+.survey-queue{padding-top:230px;color-scheme:dark}
+.workflow-immersive .workflow-list{padding-top:165px}
+.workflow-page:has(.survey-phases) .workflow-list{padding-top:230px}
+.workflow-stage .react-flow__minimap{top:155px}
+@media(max-width:700px){.survey-phases{top:210px}.survey-queue{padding-top:295px}.workflow-immersive .workflow-list{padding-top:215px}.workflow-page:has(.survey-phases) .workflow-list{padding-top:295px}}

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, CircleAlert, CircleCheck, CircleHelp, Database, FolderOpen, House, KeyRound, LoaderCircle, Menu, PlugZap, Settings2, ShieldCheck, Workflow, X } from 'lucide-react';
+import { ArrowRight, CircleAlert, CircleCheck, Database, FolderOpen, House, KeyRound, LoaderCircle, PlugZap, Settings2, Workflow, X } from 'lucide-react';
 import Dashboard from './Dashboard';
 import Connectors from './Connectors';
 import Vault from './Vault';
@@ -9,6 +9,7 @@ import Repositories from './Repositories';
 import Fiscal from './Fiscal';
 const WorkflowView=lazy(()=>import('./Workflow'));
 import { Button } from './components';
+import NavigationMenu from './NavigationMenu';
 import { request, type Snapshot } from './types';
 
 type Page = 'overview' | 'reconciliations' | 'connectors' | 'documents' | 'fiscal' | 'vault' | 'settings';
@@ -23,7 +24,6 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
-  const [menuOpen, setMenuOpen] = useState(false);
   const mounted = useRef(true);
   const lock = useRef(false);
   const content = useRef<HTMLElement>(null);
@@ -57,7 +57,8 @@ export default function App() {
   }
 
   function navigate(next: Page) {
-    setPage(next); setMenuOpen(false); setError(''); setToast('');
+    setPage(next); setError(''); setToast('');
+    window.scrollTo({top:0,behavior:'instant'});
     content.current?.focus({ preventScroll: true });
   }
 
@@ -66,18 +67,12 @@ export default function App() {
   if (!snapshot) return <main className="startup-state"><CircleAlert size={32} /><h1>Não foi possível iniciar</h1><p role="alert">{error}</p><Button onClick={() => setAttempt(value => value + 1)}>Tentar novamente<ArrowRight size={17} /></Button></main>;
   if (!snapshot.preferences.onboarding_complete) return <><Onboarding snapshot={snapshot} busy={busy} onComplete={async payload => Boolean(await run('setup.save', payload, 'Seu espaço está pronto.'))} />{feedback}</>;
   const props = { snapshot, run, busy, error };
-  const activeLabel = navigation.find(item => item.id === page)?.label;
   return <div className={`app-shell ${page==='reconciliations'?'workflow-immersive':''}`}><a className="skip-link" href="#conteudo">Ir para o conteúdo</a>
-    {menuOpen && <button className="sidebar-backdrop" aria-label="Fechar navegação" onClick={() => setMenuOpen(false)} />}
-    <aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}><div className="sidebar-brand"><span className="brand-symbol" aria-hidden="true">p</span><span>Pari<small>Conciliação com clareza</small></span><button className="icon-button mobile-menu-close" aria-label="Fechar menu" onClick={() => setMenuOpen(false)}><X size={19} /></button></div>
-      <button className="workspace-picker" onClick={() => navigate('settings')}><span className="workspace-avatar">{snapshot.preferences.workspace_name.slice(0, 1).toLocaleUpperCase('pt-BR')}</span><span><strong>{snapshot.preferences.workspace_name}</strong><small>Meu espaço de trabalho</small></span><ChevronDown size={15} /></button>
-      <nav aria-label="Navegação principal">{navigation.map(({ id, label, icon: Icon }) => <button key={id} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={19} /><span>{label}</span>{id === 'connectors' && snapshot.instances.length > 0 && <small>{snapshot.instances.length}</small>}</button>)}</nav>
-      <div className="sidebar-bottom"><div className="local-status"><span className="live-dot" /><span><strong>Ambiente local</strong><small>Seus dados ficam com você</small></span><ShieldCheck size={18} /></div><button className="sidebar-help" onClick={() => navigate('settings')}><CircleHelp size={18} />Preferências e versão<ArrowRight size={15} /></button><div className="sidebar-version">Pari Studio <span>{snapshot.native.version}</span></div></div>
-    </aside>
-    <div className="main-column">{page!=='reconciliations'&&<header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir navegação" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={21} /></button><div className="breadcrumb"><span>Seu espaço</span><span>/</span><strong>{activeLabel}</strong></div><div className="topbar-context">{snapshot.dashboard.synthetic && <span className="pill demo-pill">Demonstração</span>}<span className="local-label"><Database size={14} />Neste computador</span><span className="header-avatar" aria-label={`Espaço ${snapshot.preferences.workspace_name}`}>{snapshot.preferences.workspace_name.slice(0, 1).toLocaleUpperCase('pt-BR')}<Check size={9} /></span></div></header>}
+    <NavigationMenu items={navigation} active={page} onNavigate={navigate} />
+    <div className="main-column">
       <main ref={content} id="conteudo" className="workspace-content" tabIndex={-1} aria-busy={busy}>
         {page === 'overview' && <Dashboard {...props} navigate={navigate} />}
-        {page === 'reconciliations' && <Suspense fallback={<p role="status">Abrindo automação…</p>}><WorkflowView {...props} onConfigure={navigate} onOpenNavigation={()=>setMenuOpen(true)} /></Suspense>}
+        {page === 'reconciliations' && <Suspense fallback={<p role="status">Abrindo automação…</p>}><WorkflowView {...props} onConfigure={navigate} /></Suspense>}
         {page === 'connectors' && <Connectors {...props} />}
         {page === 'documents' && <Repositories {...props} />}
         {page === 'fiscal' && <Fiscal {...props} />}

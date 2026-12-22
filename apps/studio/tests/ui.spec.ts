@@ -372,9 +372,10 @@ test('pipeline anima somente atividade real e respeita redução de movimento',a
   await expect(page.getByRole('button',{name:'Expandir controles'})).toHaveAttribute('aria-expanded','false');
   await expect(page.getByRole('button',{name:'Pausar',exact:true})).toBeHidden();
   await expectAccessible(page);
+  await page.getByRole('button',{name:'Recolher navegação',exact:true}).click();
   await page.getByRole('button',{name:'Abrir navegação',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Navegação principal'})).toBeVisible();
-  await page.getByRole('button',{name:'Fechar menu',exact:true}).click();
+  await page.getByRole('button',{name:'Recolher navegação',exact:true}).click();
   await page.getByRole('button',{name:'Expandir controles'}).focus();await page.keyboard.press('Enter');
   await expect(page.getByRole('button',{name:'Pausar',exact:true})).toBeVisible();
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -488,6 +489,34 @@ test('nova automação exige decisão SEFAZ e envia modo de levantamento',async(
   await expectAccessible(page);await card.getByRole('button',{name:'Iniciar automação'}).click();
   await expect.poll(()=>page.evaluate(()=>(window as unknown as {__workflowCreate:{survey_mode:string;fiscal_authorized:boolean}}).__workflowCreate?.survey_mode)).toBe('sequential');
   expect(await page.evaluate(()=>(window as unknown as {__workflowCreate:{fiscal_authorized:boolean}}).__workflowCreate.fiscal_authorized)).toBe(false);
+});
+
+test('menu de referência é único em todas as telas e recolhe com scroll, Escape e movimento reduzido',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  const menu=page.getByRole('navigation',{name:'Navegação principal'});
+  for(const label of ['Conciliações','Integrações','Documentos','Documentos fiscais','Cofre de credenciais','Configurações','Visão geral']){
+    await menu.getByRole('button',{name:label,exact:true}).click();
+    await expect(menu).toHaveCount(1);await expect(menu.getByRole('button',{name:label,exact:true})).toHaveAttribute('aria-current','page');
+    await expect(page.locator('.sidebar,.topbar')).toHaveCount(0);await expectAccessible(page);
+  }
+  await page.locator('main').evaluate(el=>{el.style.minHeight='2400px';el.focus();});
+  await page.evaluate(()=>window.scrollTo(0,400));
+  await expect(menu.getByRole('button',{name:'Abrir navegação'})).toHaveAttribute('aria-expanded','false');
+  await expect(menu.getByRole('button',{name:'Integrações'})).toHaveCount(0);
+  await page.evaluate(()=>window.scrollTo(0,100));
+  await expect(menu.getByRole('button',{name:'Recolher navegação'})).toHaveAttribute('aria-expanded','true');
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await menu.getByRole('button',{name:'Integrações'}).focus();await page.keyboard.press('Escape');
+  const opener=menu.getByRole('button',{name:'Abrir navegação'});await expect(opener).toBeFocused();
+  await page.keyboard.press('Enter');await expect(menu.getByRole('button',{name:'Integrações'})).toBeVisible();
+  await page.screenshot({path:'test-results/navigation-desktop.png',fullPage:false});
+  await page.setViewportSize({width:390,height:844});await expect(opener).toBeVisible();await opener.click();
+  await expect(menu.getByRole('button',{name:'Documentos fiscais'})).toBeInViewport();await expectAccessible(page);
+  const box=await menu.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(390);
+  await page.emulateMedia({reducedMotion:'reduce'});await expect(menu).toHaveCSS('animation-name','none');
+  await page.screenshot({path:'test-results/navigation-mobile.png',fullPage:false});
+  await menu.getByRole('button',{name:'Integrações',exact:true}).click();await expect(opener).toBeVisible();
+  await expect(page.locator('main')).toBeFocused();
 });
 
 test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {

@@ -1,0 +1,25 @@
+.navigation-capsule{position:fixed;z-index:18;top:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:calc(100vw - 32px);min-height:48px;padding:5px;border:1px solid #334155;border-radius:999px;background:#0b1220ed;backdrop-filter:blur(16px);box-shadow:0 8px 28px #02061726;color:#e2e8f0;transition:padding .25s,border-radius .3s,box-shadow .25s;animation:navigation-arrive .35s ease-out;color-scheme:dark}
+.navigation-capsule button{border:0;background:transparent;color:inherit;flex-shrink:0}
+.navigation-capsule .navigation-toggle{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:#cbd5e1;transition:background .2s,transform .25s}
+.navigation-toggle:hover{background:#263447;transform:rotate(-8deg)}
+.navigation-items{display:flex;align-items:center;gap:2px;padding-right:5px;animation:navigation-items-in .25s ease-out}
+.navigation-items[hidden]{display:none}
+.navigation-destination{display:flex;align-items:center;gap:6px;padding:9px 10px;border-radius:999px;font-size:11px;line-height:1.5;white-space:nowrap;min-height:36px;transition:background .2s,color .2s}
+.navigation-destination svg{display:none}
+.navigation-capsule .navigation-destination:hover{background:#1e293b;color:#fff}
+.navigation-capsule .navigation-destination[aria-current=page]{background:#263650;color:#fff;font-weight:650}
+.navigation-capsule.is-collapsed{padding:5px;min-width:48px;min-height:48px;animation:navigation-collapse .25s ease-out}
+.navigation-capsule.is-collapsed .navigation-toggle{width:36px;height:36px}
+.app-shell .main-column{margin-left:0}
+.app-shell:not(.workflow-immersive) .workspace-content{padding-top:100px}
+@keyframes navigation-arrive{from{translate:0 -20px}to{translate:0 0}}
+@keyframes navigation-items-in{from{translate:-10px 0}to{translate:0 0}}
+@keyframes navigation-collapse{from{scale:.9}to{scale:1}}
+@media(max-width:800px){
+ .navigation-capsule.is-expanded{border-radius:26px;width:min(340px,calc(100vw - 32px));align-items:flex-start;padding:8px}
+ .navigation-capsule.is-expanded .navigation-toggle{margin-top:2px}
+ .navigation-items{display:grid;flex:1;min-width:0;padding:0;gap:3px;max-height:calc(100dvh - 72px);overflow:auto}
+ .navigation-destination{border-radius:16px;text-align:left;padding:11px 12px;min-height:44px;font-size:12px;white-space:normal}
+ .navigation-destination svg{display:block;flex-shrink:0}
+}
+@media(prefers-reduced-motion:reduce){.navigation-capsule,.navigation-items,.navigation-capsule button{animation:none!important;transition:none!important}.navigation-toggle:hover{transform:none}}
