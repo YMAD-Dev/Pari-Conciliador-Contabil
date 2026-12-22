@@ -17,7 +17,8 @@
     "test:repositories": "node tests/repositories-e2e.cjs",
     "package:desktop": "npm run build && node tools/package-desktop.mjs",
     "test:fiscal": "node tests/fiscal-e2e.cjs",
-    "test:engine": "node tests/engine-e2e.cjs"
+    "test:engine": "node tests/engine-e2e.cjs",
+    "test:discovery": "node tests/folder-discovery-e2e.cjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

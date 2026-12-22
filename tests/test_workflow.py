@@ -50,12 +50,12 @@ class WorkflowTests(unittest.TestCase):
         self.flow.action({'id':identifier,'action':'refresh'});self.finish(identifier)
         self.assertEqual(self.app.db.execute('SELECT COUNT(*) FROM staged_documents').fetchone()[0],1)
 
-    def test_unmapped_folder_is_blocked_and_never_scanned(self):
+    def test_unmapped_folder_searches_metadata_without_staging_other_company_file(self):
         folder=self.base/'Input';folder.mkdir();(folder/'secret-other-company.json').write_text('{}')
         self.app.repositories.create({'label':'Sem vínculo','root_path':str(folder)})
         identifier=self.create();self.finish(identifier)
         node=next(n for n in self.flow.snapshot({'id':identifier})['nodes'] if n['kind']=='repository')
-        self.assertEqual(node['state'],'blocked');self.assertEqual(self.app.db.execute('SELECT COUNT(*) FROM staged_documents').fetchone()[0],0)
+        self.assertEqual(node['state'],'needs_attention');self.assertEqual(node['discovery']['state'],'not_found');self.assertEqual(self.app.db.execute('SELECT COUNT(*) FROM staged_documents').fetchone()[0],0)
 
     def test_new_source_updates_existing_graph_without_changing_saved_positions(self):
         identifier=self.create();self.finish(identifier)
@@ -65,7 +65,7 @@ class WorkflowTests(unittest.TestCase):
         repo=self.app.repositories.create({'label':'Fonte posterior','root_path':str(folder)})
         self.finish(identifier)
         nodes=self.flow.nodes(identifier);added=next(n for n in nodes if n['source_id']==repo['id'])
-        self.assertEqual(added['state'],'blocked')
+        self.assertEqual(added['state'],'needs_attention')
         self.assertIn(added['id'],json.loads(next(n for n in nodes if n['kind']=='engine')['dependencies_json']))
         self.assertEqual(next(n for n in nodes if n['id']==first['id'])['x'],83)
 
@@ -78,7 +78,7 @@ class WorkflowTests(unittest.TestCase):
         self.app.host_transport=Host();identifier=self.create()
         for _ in range(8):self.flow.tick({'id':identifier})
         nodes=self.flow.snapshot({'id':identifier})['nodes']
-        self.assertEqual(next(n for n in nodes if n['kind']=='repository')['state'],'blocked')
+        self.assertEqual(next(n for n in nodes if n['kind']=='repository')['state'],'needs_attention')
         self.assertEqual(next(n for n in nodes if n['kind']=='fiscal')['state'],'skipped')
         self.assertEqual(next(n for n in nodes if n['kind']=='accounting')['state'],'queued')
 

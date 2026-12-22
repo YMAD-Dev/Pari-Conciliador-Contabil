@@ -34,6 +34,8 @@ class WorkflowService:
           CREATE TABLE IF NOT EXISTS workflow_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
         ''')
         self._preserve_legacy()
+        from .folder_discovery import FolderDiscovery
+        self.discovery=FolderDiscovery(self)
 
     def _preserve_legacy(self):
         if self.db.execute("SELECT 1 FROM workflow_metadata WHERE key='legacy-imported'").fetchone():return
@@ -173,7 +175,7 @@ class WorkflowService:
             run=dict(row);nodes=self.nodes(run['id'])
             due=any(n['state']=='queued' or (n['state']=='waiting' and (not n['next_allowed'] or n['next_allowed']<=stamp)) for n in nodes)
             changed=run['config_hash']!=self.config_hash() or run['input_hash']!=self.input_hash(run)
-            if due or changed:output.append(run['id'])
+            if due or changed or self.discovery.pending(run['id']):output.append(run['id'])
         return {'ids':output[:2]}
 
     def _invalidate(self,run,*,sources=False,keep_engine=False):
@@ -192,7 +194,7 @@ class WorkflowService:
     def tick(self,p):
         self.keys(p,{'id'});run=self.row(p['id'])
         if run['state'] in {'cancelled','paused','archived'}:return {'state':run['state']}
-        if run['state']=='completed' and run['config_hash']==self.config_hash() and run['input_hash']==self.input_hash(run):return {'state':'completed'}
+        if run['state']=='completed' and run['config_hash']==self.config_hash() and run['input_hash']==self.input_hash(run) and not self.discovery.pending(run['id']):return {'state':'completed'}
         token=str(uuid4());until=(datetime.now(timezone.utc)+timedelta(minutes=3)).isoformat()
         claimed=self.db.execute('UPDATE workflow_runs SET lease_token=?,lease_until=?,state=?,updated_at=? WHERE id=? AND (lease_token IS NULL OR lease_until<?) AND state NOT IN (?,?,?)',
             (token,until,'running',now(),run['id'],now(),'cancelled','paused','archived')).rowcount
@@ -202,13 +204,18 @@ class WorkflowService:
             if run['config_hash']!=self.config_hash():
                 self._invalidate(run,sources=True);self._sync_sources(run)
             elif run['input_hash']!=self.input_hash(run):self._invalidate(run)
+            decisions=self.discovery.pending(run['id'])
+            if decisions:
+                self._invalidate(run)
+                for pending_node in self.nodes(run['id']):
+                    if pending_node['id'] in decisions:self._update(run,pending_node,'queued','Aplicando a decisão de pasta registrada.',{})
             scope_node=next(n for n in self.nodes(run['id']) if n['kind']=='scope')
             if scope_node['state']=='succeeded':
                 try:self.app.fiscal_company(run['source_instance_id'],run['company_code'])
                 except ConnectorError:self._update(run,scope_node,'queued','Renovando confirmação de atividade antes de continuar.')
             nodes=self.nodes(run['id']);by_id={n['id']:n for n in nodes};candidate=None
             # Alternar fontes evita que uma escrituração grande monopolize o fluxo.
-            for node in sorted(nodes,key=lambda n:n['updated_at']):
+            for node in sorted(nodes,key=lambda n:(n['id'] not in decisions,n['updated_at'])):
                 due=node['state']=='queued' or node['state']=='waiting' and (not node['next_allowed'] or node['next_allowed']<=now())
                 if due and all(by_id[k]['state'] in SETTLED for k in json.loads(node['dependencies_json'])):
                     candidate=node;break
@@ -221,6 +228,7 @@ class WorkflowService:
                     self._execute(run,candidate)
                 except Exception as error:
                     code=error.code if isinstance(error,ConnectorError) else 'WORKFLOW_STEP_FAILED'
+                    if candidate['kind']=='repository' and code!='WORKFLOW_DISCOVERY_STOPPED':self.discovery.failed(candidate['id'],code)
                     latest=self.db.execute('SELECT checkpoint_json FROM workflow_nodes WHERE id=?',(candidate['id'],)).fetchone()[0]
                     self._update(run,candidate,'blocked',self.message(code),{**json.loads(latest),'error_code':code})
                 after=self.db.execute('SELECT state FROM workflow_nodes WHERE id=?',(candidate['id'],)).fetchone()[0]
@@ -229,6 +237,12 @@ class WorkflowService:
                     self._invalidate(run)
             current=self.row(run['id'])
             if current['state'] not in {'paused','cancelled'}:
+                own_configuration=initial_config
+                for before,after_config in run.get('_accepted_mapping_changes',[]):
+                    if before!=own_configuration:break
+                    own_configuration=after_config
+                else:
+                    if self.config_hash()==own_configuration:initial_config=own_configuration
                 nodes=self.nodes(run['id']);states={n['state'] for n in nodes}
                 validation=next(n for n in nodes if n['kind']=='validation')
                 state='running' if 'queued' in states or 'running' in states else ('waiting' if 'waiting' in states else ('completed' if validation['state']=='succeeded' and 'blocked' not in states else 'needs_attention'))
@@ -301,7 +315,10 @@ class WorkflowService:
     def _repository(self,run,node,cp):
         repository=node['source_id'];scope={k:run[k] for k in ['source_instance_id','company_code']}
         mappings=[r[0] for r in self.db.execute('SELECT folder_id FROM repository_folder_mappings WHERE repository_id=? AND source_instance_id=? AND company_code=? AND enabled=1 ORDER BY id',(repository,scope['source_instance_id'],scope['company_code']))]
-        if not mappings:raise ConnectorError(code='WORKFLOW_FOLDER_MAPPING_REQUIRED')
+        if not mappings or node['id'] in self.discovery.pending(run['id']):
+            discovery=self.discovery.step(run,node)
+            self._update(run,node,discovery['state'],discovery['message'],{})
+            return
         if not cp:cp={'pending':[{'folder':f,'cursor':None,'depth':0} for f in mappings],'files':[],'seen':[],'pages':0,'documents':0}
         if cp['files']:
             if cp['documents']>=1000:raise ConnectorError(code='WORKFLOW_DOCUMENT_LIMIT')
@@ -326,7 +343,10 @@ class WorkflowService:
             else:cp['pending'].pop(0)
             cp['pages']+=1
         state='queued' if cp['files'] or cp['pending'] else 'succeeded'
-        self._update(run,node,state,f"{cp['documents']} documentos preparados; {cp['pages']} páginas de diretório consultadas.",cp)
+        discovery=self.discovery.snapshot(node['id'])
+        partial=state=='succeeded' and discovery and discovery['state']=='incomplete'
+        if partial:state='needs_attention'
+        self._update(run,node,state,f"{cp['documents']} documentos preparados; {cp['pages']} páginas de diretório consultadas."+(' Parte das pastas ainda exige revisão.' if partial else ''),cp)
 
     def _fiscal(self,run,node,cp,request):
         if not request['fiscal_authorized']:
@@ -408,6 +428,7 @@ class WorkflowService:
             cp=json.loads(row['checkpoint_json'])
             nodes.append({k:row[k] for k in ['id','kind','label','source_id','state','message','next_allowed','x','y']}|{'dependencies':json.loads(row['dependencies_json']),
                 'progress':{k:cp[k] for k in ['pages','documents','batches','entries','processed','total','engine_id','accounting_status','bank_movements','matched_bank_movements'] if k in cp}})
+            if row['kind']=='repository':nodes[-1]['discovery']=self.discovery.snapshot(row['id'])
         events=[dict(r) for r in self.db.execute('SELECT node_id,state,message,revision,created_at FROM workflow_events WHERE run_id=? ORDER BY rowid DESC LIMIT 50',(run['id'],))]
         return {'runs':runs,'selected':next((r for r in runs if r['id']==run['id']),None),'nodes':nodes,'events':events}
 

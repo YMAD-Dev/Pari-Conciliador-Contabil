@@ -85,3 +85,13 @@
 .workflow-page .spinner{animation:none!important}}
 .workflow-heading p{color:#5d6b80}
 .workflow-canvas .react-flow__attribution a{color:#526178}
+
+.folder-discovery{margin:18px 0;border-top:1px solid #dbe3ed;padding-top:14px}
+.folder-discovery h3{font-size:13px}.folder-discovery>p{font-size:11px;line-height:1.7;color:#526178}
+.folder-discovery .notice{font-size:11px;padding:10px}
+.folder-discovery fieldset{margin:14px 0;border:1px solid #dbe3ed;border-radius:8px;padding:10px;min-width:0}
+.folder-discovery legend{font-size:11px;color:#334155}
+.folder-candidate{display:flex;align-items:flex-start;gap:9px;padding:9px 0;font-size:11px;line-height:1.7;cursor:pointer}
+.folder-candidate input{margin-top:4px;flex-shrink:0}.folder-candidate>span{min-width:0;overflow-wrap:anywhere}
+.folder-candidate strong,.folder-candidate small{display:block}.folder-candidate small{color:#526178;font-size:10px}
+.folder-discovery-actions{display:grid;gap:9px}.folder-discovery-actions .button{font-size:11px}

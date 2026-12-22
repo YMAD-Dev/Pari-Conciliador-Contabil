@@ -42,20 +42,25 @@ class RepositoryIndex:
         self.repositories._row(payload['id'])
         return {'mappings':[dict(r) for r in self.db.execute('SELECT folder_id,source_instance_id,company_code,created_at FROM repository_folder_mappings WHERE repository_id=? AND enabled=1',(payload['id'],))]}
 
-    def map_folder(self,payload):
+    def map_folder(self,payload,*,preserve_other_company=False,configuration_hash=None):
         self.repositories._keys(payload,{'id','folder_id','source_instance_id','company_code'})
         self.repositories._company(payload['source_instance_id'],payload['company_code'])
         provider,context=self.repositories._adapter(payload['id'])
         provider.list_directory(context,folder_id=payload['folder_id'])
         self.db.execute('BEGIN IMMEDIATE')
         try:
+            if preserve_other_company and self.db.execute('''SELECT 1 FROM repository_folder_mappings WHERE repository_id=? AND folder_id=? AND enabled=1
+                AND (source_instance_id<>? OR company_code<>?)''',(payload['id'],payload['folder_id'],payload['source_instance_id'],payload['company_code'])).fetchone():
+                raise ConnectorError(code='WORKFLOW_DISCOVERY_MAPPING_CONFLICT')
+            before=configuration_hash() if configuration_hash else None
             self.db.execute('UPDATE repository_folder_mappings SET enabled=0 WHERE repository_id=? AND folder_id=?',(payload['id'],payload['folder_id']))
             self.db.execute('INSERT INTO repository_folder_mappings VALUES(?,?,?,?,?,1,?)',
                 (str(uuid4()),payload['id'],payload['folder_id'],payload['source_instance_id'],payload['company_code'],timestamp()))
             self.repositories.audit('repository.folder.mapped',payload['id'])
+            after=configuration_hash() if configuration_hash else None
             self.db.execute('COMMIT')
         except Exception:self.db.execute('ROLLBACK');raise
-        return {'mapped':True,'identity_verified':False}
+        return {'mapped':True,'identity_verified':False,**({'configuration_before':before,'configuration_after':after} if configuration_hash else {})}
 
     def enqueue(self,payload):
         self.repositories._keys(payload,{'id'})

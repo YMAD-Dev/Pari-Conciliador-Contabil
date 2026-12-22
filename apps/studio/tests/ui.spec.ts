@@ -28,6 +28,7 @@ const windowMocks = `(() => {
     if(op==='fiscal.status')return {ok:true,data:{runtime_available:true,bindings:[]}};
     if(op==='engine.snapshot')return {ok:true,data:{runs:[],inputs:[]}};
     if(op==='workflow.snapshot')return {ok:true,data:window.__workflowFixture||{runs:[],selected:null,nodes:[],events:[]}};
+    if(op==='workflow.folder.decide'){window.__folderDecision=p;window.__workflowFixture.nodes.find(n=>n.id===p.node_id).discovery.decision_pending=true;return {ok:true,data:{saved:true}};}
     if(op==='fiscal.snapshot')return {ok:true,data:{jobs:[],documents:[{id:p.before_nsu?'older-document':'newer-document',kind:'summary',issued_on:new Date().toISOString().slice(0,10),total_minor:p.before_nsu?9007199254740991:12345,fiscal_key:(p.before_nsu?'4':'3').repeat(44),sha256:'d'.repeat(64),identity_state:'authenticated-distribution'}],cursor:null,period_complete:false,next_cursor:p.before_nsu?null:'000000000000200'}};
     if(op==='microsoft365.list')return {ok:true,data:{connections:cloudConnections.map(c=>({...c}))}};
     if(op==='microsoft365.create'){cloudConnections.push({id:'cloud-test',label:p.label,provider:p.provider,access_mode:p.access_mode,bound:false,status:'disconnected',message:'Entre na conta.'});return {ok:true,data:{id:'cloud-test'}};}
@@ -341,6 +342,30 @@ test('canvas mostra estados reais e abre detalhes por teclado sem declarar conci
   await expect(page.getByRole('button',{name:/Validar conciliação/})).toBeVisible();
   await page.setViewportSize({width:390,height:844});await expectAccessible(page);
   await page.getByRole('button',{name:/Validar conciliação/}).click();await expectAccessible(page);
+});
+
+for(const discoveryState of ['choose','not_found','incomplete'])test(`descoberta de pasta ${discoveryState} apresenta confirmação contextual acessível`,async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.evaluate(state=>{
+    const r={id:'synthetic-search',company_name:'Horizonte Remoções',state:'needs_attention',revision:1,request:{source_instance_id:'source',company_code:'42',years:[2025]}};
+    const candidates=state==='choose'?[{id:'a',name:'Horizonte Remoções Matriz',location:'Matriz',reasons:['Nome compatível com a empresa'],conflict:false},{id:'b',name:'Horizonte Remoções Filial',location:'Filial',reasons:['Nome compatível com a empresa'],conflict:false}]:[];
+    (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes:[{id:'repo',kind:'repository',label:'Documentos da empresa',state:'needs_attention',x:0,y:100,dependencies:[],source_id:'repository',message:'Confirme a localização.',next_allowed:null,progress:{},discovery:{id:'search',state,decision_pending:false,pages:2,folders:3,documents:0,errors:state==='incomplete'?['Uma parte da fonte não pôde ser pesquisada.']:[],candidates}}],events:[]};
+  },discoveryState);
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();await page.getByRole('button',{name:'1 confirmações',exact:true}).click();
+  const panel=page.getByRole('region',{name:'Localização da pasta da empresa'});
+  await expect(panel).toBeVisible();await expectAccessible(page);
+  if(discoveryState==='choose'){
+    await expect(panel.getByRole('button',{name:'Usar pastas selecionadas'})).toBeDisabled();
+    await panel.getByRole('checkbox',{name:/Horizonte Remoções Matriz/}).check();
+    await panel.getByRole('button',{name:'Usar pastas selecionadas'}).click();
+    await expect.poll(()=>page.evaluate(()=>(window as unknown as {__folderDecision:{action:string}}).__folderDecision?.action)).toBe('select');
+  }else if(discoveryState==='not_found'){
+    await expect(panel.getByRole('button',{name:'Confirmar ausência nesta fonte'})).toBeDisabled();
+    await panel.getByRole('checkbox',{name:/Confirmo que esta empresa/}).check();
+    await panel.getByRole('button',{name:'Confirmar ausência nesta fonte'}).click();
+    await expect.poll(()=>page.evaluate(()=>(window as unknown as {__folderDecision:{action:string}}).__folderDecision?.action)).toBe('absent');
+  }else await expect(panel.getByRole('button',{name:'Confirmar ausência nesta fonte'})).toHaveCount(0);
+  await page.setViewportSize({width:390,height:844});await expectAccessible(page);
 });
 
 test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {

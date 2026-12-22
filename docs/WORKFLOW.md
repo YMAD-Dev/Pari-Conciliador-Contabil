@@ -21,7 +21,7 @@ flowchart LR
 ## Preparar as fontes
 
 1. Em **Integrações**, configure a conexão contábil, seu perfil de leitura revisado e a confirmação de atividade das empresas. O perfil é privado e depende da instalação do sistema contábil; descoberta de tabelas não substitui revisão da semântica.
-2. Em **Documentos**, adicione os repositórios e vincule explicitamente a pasta de cada empresa. A coleta percorre somente esses vínculos, inclusive subpastas e páginas. Google Drive para computador usa os arquivos disponíveis no Windows. OneDrive/SharePoint usam a autorização própria do Pari e a pasta selecionada.
+2. Em **Documentos**, adicione os repositórios. O fluxo [localiza as pastas da empresa](FOLDER_DISCOVERY.md) por nome, similares e indícios documentais: vincula uma opção compatível, pede escolha quando há alternativas e confirma ausência com você. Vínculos manuais continuam disponíveis. A coleta percorre as pastas vinculadas, inclusive subpastas e páginas. Google Drive para computador usa os arquivos disponíveis no Windows. OneDrive/SharePoint usam a autorização própria do Pari e a pasta selecionada.
 3. Conecte a conta em **Nibo Contador (MCP)** para consultar documentos recebidos e protocolos por CNPJ exato e competência. A autorização de outro aplicativo não autentica o Pari.
 4. Para uma nova consulta SEFAZ, vincule certificado e assinale a autorização na solicitação. Sem essa autorização, os documentos já recebidos continuam disponíveis. Intervalos obrigatórios e revisão de sequência compartilhada continuam valendo.
 

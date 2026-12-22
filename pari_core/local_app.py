@@ -563,6 +563,9 @@ class LocalApplication:
                 return {'state':'blocked','code':failure.code,'checkpoint':payload.get('checkpoint',{})}
             except Exception:return {'state':'blocked','code':'WORKFLOW_SOURCE_PROFILE_INVALID','checkpoint':payload.get('checkpoint',{})}
         if operation.startswith('workflow.'):
+            if operation=='workflow.folder.decide':
+                try:return self.workflow.discovery.decide(payload)
+                except (ValueError,ConnectorError,TypeError,KeyError):raise AppError('A busca mudou ou a escolha não está disponível. Atualize a etapa e confira as pastas antes de confirmar.') from None
             methods={'workflow.create':self.workflow.create,'workflow.snapshot':self.workflow.snapshot,'workflow.action':self.workflow.action,
                      'workflow.layout':self.workflow.layout,'workflow.tick':self.workflow.tick,'workflow.ready':self.workflow.ready,'workflow.authorize-host':self.workflow.authorize_host}
             if operation not in methods:raise AppError('Operação de automação indisponível.')

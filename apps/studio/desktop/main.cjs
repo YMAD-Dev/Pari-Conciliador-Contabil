@@ -53,7 +53,7 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
-  if(['workflow.create','workflow.snapshot','workflow.action','workflow.layout'].includes(operation))return engine.request(operation,payload);
+  if(['workflow.create','workflow.snapshot','workflow.action','workflow.layout','workflow.folder.decide'].includes(operation))return engine.request(operation,payload);
   if(operation==='engine.snapshot')return engine.request(operation,payload);
   if(operation==='engine.input.select' && keysMatch(payload,['source_instance_id','company_code']))return importEvidence({engine,directory:dataDirectory,dialog,window:mainWindow,scope:payload});
   if(operation==='engine.report.export' && keysMatch(payload,['source_instance_id','company_code','id']))return exportReport({engine,directory:dataDirectory,dialog,window:mainWindow,payload});
