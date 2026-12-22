@@ -16,7 +16,7 @@ from .validation import require_permission
 
 MAX_DOCUMENT_BYTES = 64 * 1024 * 1024
 MAX_DIRECTORY_ENTRIES = 20000
-DOCUMENT_SUFFIXES = frozenset({'.pdf','.xml','.csv','.txt','.json','.xlsx','.xls','.docx','.ods','.png','.jpg','.jpeg','.tif','.tiff'})
+DOCUMENT_SUFFIXES = frozenset({'.pdf','.xml','.csv','.ofx','.txt','.json','.xlsx','.xls','.docx','.ods','.png','.jpg','.jpeg','.tif','.tiff'})
 _RESERVED = {'CON','PRN','AUX','NUL',*(f'COM{i}' for i in range(1,10)),*(f'LPT{i}' for i in range(1,10))}
 
 

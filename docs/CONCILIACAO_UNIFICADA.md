@@ -1,6 +1,6 @@
 # Conciliação por solicitação única
 
-Requisito central do produto, confirmado pelo responsável em 21/12/2026. Estado: especificado; execução integrada ainda em desenvolvimento nas Sprints 05–08.
+Requisito central do produto, confirmado pelo responsável em 21/12/2026. Estado: engine e coordenador visual implementados nas Sprints 05–06; entrada natural, notificações e aceite operacional completo continuam em desenvolvimento.
 
 ## Experiência esperada
 
@@ -10,10 +10,20 @@ Depois da configuração inicial das conexões e permissões, uma solicitação 
 
 ## Comportamento obrigatório
 
+### Tela de Conciliações — diretriz visual confirmada
+
+Diretriz reafirmada em 21/12/2026: a tela principal deve mostrar a automação em um canvas de nós e conexões, tendo o modelo visual do n8n como referência de interação. A identidade visual continua sendo a do Pari. Fontes, coleta, extração, deduplicação, correspondência e validação devem aparecer como etapas com estado real e progresso. A visualização precisa corresponder à execução persistida, sem simular atividade.
+
+Empresa e exercícios são informados uma vez ao iniciar a solicitação. Formulários de conexões ficam em Integrações; configurações, evidências, divergências e relatórios são acessados ao selecionar uma etapa ou abrir os detalhes da execução. A tela não deve ser dominada por formulário e tabelas. Deve haver alternativa acessível em lista, sincronizada com o mesmo fluxo.
+
+Processo encerrado sem dados não equivale a conciliação concluída: ausência de extrato, conta ou cobertura deve aparecer como pendência ou impedimento da etapa correspondente. A tela operacional inicial da S05 foi substituída pelo canvas S06; veja [automação visual](WORKFLOW.md) para uso e limites.
+
+### Execução e resultado
+
 1. Resolver a identidade exata e a elegibilidade vigente da empresa. Registrar empresa, período, contas, autorização e identificador estável da execução; nunca ampliar para outra empresa por nome semelhante.
 2. Inventariar todas as fontes configuradas e autorizadas na instalação. Consultar cada fonte aplicável: escrituração, plano de contas, saldos e histórico; extratos e arquivos bancários; sistema financeiro; documentos fiscais; folha, impostos e demais evidências relevantes em pastas locais/de rede, unidades sincronizadas e serviços conectados. Fornecedores são opcionais: a engine usa contratos genéricos.
 3. Registrar por fonte e período o que foi consultado, recebido, indisponível, não aplicável ou incompleto, com motivo e origem. Uma falha localizada não impede trabalho independente nas outras fontes; também não permite declarar cobertura total.
-4. Percorrer páginas e lotes automaticamente dentro do escopo autorizado, respeitando limites, intervalos oficiais e validade das credenciais. Persistir checkpoints, aguardar quando necessário e retomar sem repetir efeitos. Cancelamento interrompe novas tarefas e preserva as evidências já obtidas. Isso é requisito do coordenador futuro; a coleta fiscal atual ainda solicita cada lote explicitamente.
+4. Percorrer páginas e lotes automaticamente dentro do escopo autorizado, respeitando limites, intervalos oficiais e validade das credenciais. Persistir checkpoints, aguardar quando necessário e retomar sem repetir efeitos. Cancelamento interrompe novas tarefas e preserva as evidências já obtidas. O coordenador S06 executa lotes autorizados com checkpoints; a tela fiscal isolada também permite solicitar um lote explicitamente.
 5. Extrair dados com proveniência verificável, deduplicar mantendo todas as origens e reconciliar por banco, conta, mês e ano. Incluir continuidade entre exercícios e evidências de abertura anteriores quando necessárias, sem presumir saldos ausentes.
 6. Relacionar movimentos bancários, escrituração e documentos, incluindo relações um-para-muitos e muitos-para-um, provisão, baixa, retenções e folha documentadas. Consultar lançamentos existentes antes de propor correção. Valores iguais ou nomes parecidos, sozinhos, não comprovam correspondência.
 7. Separar acesso documental de titularidade contábil: uma nota acessível ao escritório por autorização de terceiros não vira operação do escritório. Vínculos ambíguos exigem revisão e não contaminam outra empresa.

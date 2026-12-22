@@ -13,7 +13,7 @@
     "start": "electron .",
     "test:desktop": "playwright test",
     "test:e2e": "node tests/e2e.cjs",
-    "test:host": "node --test tests/nibo-transport.test.cjs tests/nibo-mcp.test.cjs tests/eligibility.test.cjs tests/vault-maintenance.test.cjs tests/repository-preload.test.cjs tests/microsoft365-auth.test.cjs tests/microsoft365-repositories.test.cjs tests/fiscal.test.cjs tests/accounting.test.cjs",
+    "test:host": "node --test tests/nibo-transport.test.cjs tests/nibo-mcp.test.cjs tests/nibo-workflow.test.cjs tests/eligibility.test.cjs tests/vault-maintenance.test.cjs tests/repository-preload.test.cjs tests/microsoft365-auth.test.cjs tests/microsoft365-repositories.test.cjs tests/fiscal.test.cjs tests/accounting.test.cjs",
     "test:repositories": "node tests/repositories-e2e.cjs",
     "package:desktop": "npm run build && node tools/package-desktop.mjs",
     "test:fiscal": "node tests/fiscal-e2e.cjs",
@@ -36,6 +36,7 @@
   },
   "dependencies": {
     "@azure/msal-node": "7.2.5",
-    "@modelcontextprotocol/sdk": "1.32.3"
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@xyflow/react": "13.1.0"
   }
 }

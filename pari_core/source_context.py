@@ -45,7 +45,7 @@ def valid_tax_id(value: str) -> bool:
 
 def parse_profile(raw: object) -> dict:
     keys = {"version", "database", "reviewed_at", "directory", "schema_modules", "families", "shared", "suffix_width"}
-    if not isinstance(raw, dict) or not keys <= set(raw) or set(raw) - keys - {"eligibility_provider", "linked", "dimensions", "family_links"} or raw["version"] != 1:
+    if not isinstance(raw, dict) or not keys <= set(raw) or set(raw) - keys - {"eligibility_provider", "linked", "dimensions", "family_links", "accounting_read"} or raw["version"] != 1:
         raise SourceContextError("Perfil de descoberta incompatível.")
     if not isinstance(raw["database"], str) or not raw["database"]:
         raise SourceContextError("O perfil precisa indicar o banco de origem.")
@@ -133,6 +133,10 @@ def parse_profile(raw: object) -> dict:
             evidence = definition['evidence_sha256']
             if not isinstance(evidence, list) or not 1 <= len(evidence) <= 8 or any(not isinstance(h, str) or not re.fullmatch(r'[a-f0-9]{64}', h) for h in evidence):
                 raise SourceContextError('A classificacao precisa de evidencia rastreavel.')
+    if 'accounting_read' in raw:
+        from .accounting_source import validate_read_profile
+        try:validate_read_profile(raw['accounting_read'],raw)
+        except ValueError:raise SourceContextError('O perfil de leitura contábil precisa de revisão de campos, sinais e escopo.') from None
     return raw
 
 
@@ -185,8 +189,11 @@ class SourceContextService:
         try:
             self.db.execute('INSERT INTO source_mapping_profile_history VALUES(?,?,?,?,?)',
                             (str(uuid4()), instance_id, hashlib.sha256(encoded.encode()).hexdigest(), datetime.now(timezone.utc).isoformat(), encoded))
-            self.db.execute('DELETE FROM source_company_directory WHERE instance_id=?', (instance_id,))
-            self.db.execute('DELETE FROM source_eligibility WHERE instance_id=?', (instance_id,))
+            old_scope={k:v for k,v in json.loads(previous[0]).items() if k!='accounting_read'} if previous else None
+            new_scope={k:v for k,v in parsed.items() if k!='accounting_read'}
+            if old_scope!=new_scope:
+                self.db.execute('DELETE FROM source_company_directory WHERE instance_id=?', (instance_id,))
+                self.db.execute('DELETE FROM source_eligibility WHERE instance_id=?', (instance_id,))
             self.db.execute("INSERT INTO source_mapping_profiles VALUES(?,?) ON CONFLICT(instance_id) DO UPDATE SET profile_json=excluded.profile_json", (instance_id, encoded))
             self.db.execute('COMMIT')
         except Exception:

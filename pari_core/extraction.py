@@ -194,6 +194,7 @@ def extract(content:bytes, *, name:str, tax_id:str, document_id:str, source_id:s
                 if len(text)>200000:fail('EXTRACTION_TEXT_LIMIT')
                 pages.append({'page':index,'text':text,'method':'text' if text.strip() else 'ocr-required'})
         else:pages=[{'page':1,'text':'','method':'ocr-required'}]
+        if ocr is not None and sum(p['method']=='ocr-required' for p in pages)>10:fail('OCR_PAGE_LIMIT')
         for page in pages:
             if page['method']=='ocr-required' and ocr is not None:
                 result=ocr(content,suffix,page['page'])

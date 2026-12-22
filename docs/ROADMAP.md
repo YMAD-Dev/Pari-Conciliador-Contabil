@@ -25,7 +25,7 @@ Implementação da Sprint 03: o Studio permite configurar pastas locais/de rede 
 
 ## Critérios obrigatórios do produto
 
-A Sprint 05 adiciona a [engine contábil](ENGINE.md) sobre evidências disponíveis: solicitação tipada por empresa/exercícios, formatos delimitados, OCR local seletivo, deduplicação, correspondência com múltiplos, saldos e suporte documental, persistência e relatório. A consulta remota unificada continua dependente da S06 e não é comprovada por uma execução local concluída.
+A Sprint 05 adiciona a [engine contábil](ENGINE.md) sobre evidências disponíveis: solicitação tipada por empresa/exercícios, formatos delimitados, OCR local seletivo, deduplicação, correspondência com múltiplos, saldos e suporte documental, persistência e relatório. A [Sprint 06](WORKFLOW.md) conecta essa engine ao canvas e ao coordenador persistente, com leitura contábil revisada, pastas vinculadas, Nibo MCP e lotes fiscais autorizados. A homologação operacional integral continua dependente das fontes e evidências da implantação.
 
 Implementação da Sprint 04: contratos de certificado e senha, leitura de planilha protegida com senha conhecida, worker NFePHP separado e versionado, seleção gráfica de A1, consulta de lotes NF-e autorizados, fila persistente por CNPJ/NSU, gestão e exportação de documentos. A disponibilidade real depende de certificado, elegibilidade, rede e serviço da implantação. Não inclui CT-e/NFS-e, emissão, manifestação ou comprovação de completude mensal. Veja [aquisição fiscal](FISCAL.md).
 

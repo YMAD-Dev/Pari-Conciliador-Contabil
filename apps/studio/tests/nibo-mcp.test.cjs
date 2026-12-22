@@ -9,6 +9,16 @@ test('OAuth state must match exactly and unapproved origins never receive reques
   await assert.rejects(officialFetch('https://example.org/mcp'), /ORIGIN_REJECTED/);
 });
 
+test('background workflow cannot open OAuth browser or register a new application', async () => {
+  let browserCalls=0;
+  const vault={list:async()=>[]};
+  const mcp=new NiboMcp({vault,openExternal:async()=>{browserCalls++;}});
+  await mcp.start('background-instance',{interactive:false});
+  await mcp.sessions.get('background-instance').task;
+  assert.notEqual(mcp.status('background-instance').status,'connected');
+  assert.equal(browserCalls,0);
+});
+
 test('OAuth PKCE, localhost callback, MCP discovery, client listing and disconnect', async () => {
   const originalFetch = global.fetch;
   const entries = []; const calls = []; let authorize;

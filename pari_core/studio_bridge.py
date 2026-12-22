@@ -27,6 +27,9 @@ class StdioAuthorizedJsonTransport:
     def fiscal_call(self,payload):
         return self._private_call('fiscal.collect',payload)
 
+    def workflow_call(self,payload):
+        return self._private_call('workflow.host',payload)
+
     def _private_call(self, operation, payload):
         with self.lock:
             self.sequence+=1
@@ -102,12 +105,22 @@ def main():
     parser.add_argument('--index-job',action='store_true',help='A tarefa indicada atualiza o índice de metadados.')
     parser.add_argument('--fiscal-job',help='Executar uma consulta fiscal já autorizada e registrada.')
     parser.add_argument('--engine-job',help='Executar uma conciliação sobre evidências disponíveis.')
+    parser.add_argument('--workflow-job',help='Executar uma unidade retomável da automação.')
     parser.add_argument('--fiscal-reprocess',action='store_true',help='Reprocessar apenas a resposta privada já vinculada à tarefa.')
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     application = LocalApplication(args.data_dir, host_transport=StdioAuthorizedJsonTransport())
     try:
+        if args.workflow_job:
+            try:
+                from .worker_limits import bound_accounting_worker
+                bound_accounting_worker()
+                result=application.dispatch('workflow.tick',{'id':args.workflow_job})
+                print(json.dumps({'ok':True,'data':result},ensure_ascii=False))
+            except Exception:
+                print(json.dumps({'ok':False,'error':'Consulte a etapa da automação.'},ensure_ascii=False))
+            return
         if args.engine_job:
             limited=False
             try:

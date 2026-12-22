@@ -22,12 +22,13 @@ O projeto é composto por:
 
 ## Funcionalidades implementadas
 
-- [Engine contábil](docs/ENGINE.md): empresa e exercícios, extração delimitada, OCR local seletivo, deduplicação com origens, correspondência com partidas múltiplas, conferência documental e saldos, resultados persistentes e relatório auditável. Usa evidências disponíveis; coleta remota unificada e fechamento operacional completo continuam no roadmap.
+- [Engine contábil](docs/ENGINE.md): empresa e exercícios, extração delimitada, OCR local seletivo, deduplicação com origens, correspondência com partidas múltiplas, conferência documental e saldos, resultados persistentes e relatório auditável. Integra-se ao coordenador visual; fechamento operacional depende das evidências e dos gates.
 
+- [Automação visual](docs/WORKFLOW.md): canvas com estados reais, coleta nas fontes configuradas e autorizadas, checkpoints por documento, pausa, retomada, invalidação e detalhes contextuais.
 - Modelos canônicos com valores monetários em centavos inteiros e proveniência explícita.
 - Validação inicial de partidas simples e compostas e de saldos bancários.
 - Contratos de conectores, controle de permissões e validação de respostas de elegibilidade.
-- Conexão Nibo Contador por MCP/OAuth no host, com descoberta de ferramentas e leitura inicial de clientes. O adaptador financeiro REST legado permanece separado.
+- Conexão Nibo Contador por MCP/OAuth no host, com descoberta de ferramentas, leitura de clientes e coleta delimitada de documentos recebidos/protocolos no workflow. O adaptador financeiro REST legado permanece separado.
 - Descoberta PostgreSQL somente leitura, diretório e contexto local versionado, com contagens e períodos opcionais por empresa elegível e regras privadas revisadas. Esses agregados não produzem balancete nem conciliação.
 - Criação e verificação de pacotes locais com inventário e hashes dos arquivos.
 - Interface desktop com configuração inicial, demonstração sintética, central de conectores e armazenamento SQLite local.

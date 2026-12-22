@@ -24,6 +24,7 @@ from .repository_index import RepositoryIndex
 from .packages import PackageError
 from .fiscal import FiscalService
 from .reconciliation_service import ReconciliationService
+from .workflow import WorkflowService
 
 
 class AppError(ValueError):
@@ -159,6 +160,7 @@ class LocalApplication:
         self.repository_index = RepositoryIndex(self.repositories)
         self.fiscal = FiscalService(self.db,self.directory.parent,company=self.fiscal_company,audit=self.audit,transport=host_transport)
         self.engine = ReconciliationService(self.db,self.directory.parent,company=self.fiscal_company,audit=self.audit)
+        self.workflow = WorkflowService(self)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
@@ -553,6 +555,19 @@ class LocalApplication:
         return self.bootstrap()
 
     def dispatch(self, operation: str, payload: dict) -> dict:
+        if operation=='source.accounting.read':
+            try:
+                from .accounting_source import read_page
+                return read_page(self,payload)
+            except (ConnectorError,PostgresConnectionError) as failure:
+                return {'state':'blocked','code':failure.code,'checkpoint':payload.get('checkpoint',{})}
+            except Exception:return {'state':'blocked','code':'WORKFLOW_SOURCE_PROFILE_INVALID','checkpoint':payload.get('checkpoint',{})}
+        if operation.startswith('workflow.'):
+            methods={'workflow.create':self.workflow.create,'workflow.snapshot':self.workflow.snapshot,'workflow.action':self.workflow.action,
+                     'workflow.layout':self.workflow.layout,'workflow.tick':self.workflow.tick,'workflow.ready':self.workflow.ready,'workflow.authorize-host':self.workflow.authorize_host}
+            if operation not in methods:raise AppError('Operação de automação indisponível.')
+            try:return methods[operation](payload)
+            except (ValueError,ConnectorError,TypeError,KeyError):raise AppError('Confira a empresa, os exercícios e o estado da automação antes de continuar.') from None
         if operation.startswith('engine.'):
             methods={'engine.queue':self.engine.queue,'engine.run':self.engine.run,'engine.snapshot':self.engine.snapshot,
                      'engine.ingest':self.engine.ingest,'engine.report':self.engine.report,'engine.report.file':self.engine.report_file}

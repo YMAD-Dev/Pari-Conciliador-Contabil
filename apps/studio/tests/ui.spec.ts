@@ -27,6 +27,7 @@ const windowMocks = `(() => {
   window.pari={invoke:async(op,p={})=>{ try {
     if(op==='fiscal.status')return {ok:true,data:{runtime_available:true,bindings:[]}};
     if(op==='engine.snapshot')return {ok:true,data:{runs:[],inputs:[]}};
+    if(op==='workflow.snapshot')return {ok:true,data:window.__workflowFixture||{runs:[],selected:null,nodes:[],events:[]}};
     if(op==='fiscal.snapshot')return {ok:true,data:{jobs:[],documents:[{id:p.before_nsu?'older-document':'newer-document',kind:'summary',issued_on:new Date().toISOString().slice(0,10),total_minor:p.before_nsu?9007199254740991:12345,fiscal_key:(p.before_nsu?'4':'3').repeat(44),sha256:'d'.repeat(64),identity_state:'authenticated-distribution'}],cursor:null,period_complete:false,next_cursor:p.before_nsu?null:'000000000000200'}};
     if(op==='microsoft365.list')return {ok:true,data:{connections:cloudConnections.map(c=>({...c}))}};
     if(op==='microsoft365.create'){cloudConnections.push({id:'cloud-test',label:p.label,provider:p.provider,access_mode:p.access_mode,bound:false,status:'disconnected',message:'Entre na conta.'});return {ok:true,data:{id:'cloud-test'}};}
@@ -307,18 +308,39 @@ test('preserva navegação, configurações e interface responsiva no celular', 
 });
 
 
-test('conciliação apresenta empresa e exercícios com acesso por teclado e no celular',async({page})=>{
+test('conciliação prioriza automação, sem formulário permanente, com lista acessível',async({page})=>{
   await page.getByRole('button',{name:'Continuar'}).click();
   await page.getByRole('button',{name:'Continuar'}).click();
   await page.getByRole('button',{name:'Concluir configuração'}).click();
   await page.getByRole('button',{name:'Conciliações',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Conciliação bancária',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Conciliar exercícios'})).toBeDisabled();
-  await page.getByLabel('Anos da conciliação').fill('2024, 2025');
+  await expect(page.getByRole('heading',{name:'Conciliações',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Nova automação'})).toBeDisabled();
+  await expect(page.getByLabel('Anos da conciliação')).toHaveCount(0);
   await expectAccessible(page);
   await page.setViewportSize({width:390,height:844});
   await expectAccessible(page);
-  await expect(page.getByText(/busca automática em todas as fontes/)).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Acompanhe sua conciliação, etapa por etapa'})).toBeVisible();
+});
+
+test('canvas mostra estados reais e abre detalhes por teclado sem declarar conciliação vazia',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.evaluate(()=>{
+    const r={id:'synthetic-workflow',company_name:'Empresa sintética',state:'needs_attention',revision:1,request:{source_instance_id:'source',company_code:'42',years:[2024,2025]}};
+    const n=(id:string,kind:string,label:string,state:string,x:number,deps:string[],message:string)=>({id,kind,label,state,x,y:100,dependencies:deps,source_id:null,message,next_allowed:null,progress:{}});
+    (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes:[n('scope','scope','Empresa e autorização','succeeded',0,[],'Atividade confirmada.'),n('engine','engine','Conferir evidências','succeeded',320,['scope'],'Processamento encerrado.'),n('validate','validation','Validar conciliação','needs_attention',640,['engine'],'Aguardando documentos. Conciliação ainda não concluída.')],events:[]};
+  });
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Aguardando dados ou revisão'})).toBeVisible();
+  await expect(page.getByLabel('Anos da conciliação')).toHaveCount(0);
+  await expect(page.locator('.react-flow__node')).toHaveCount(3);
+  await expectAccessible(page);
+  await page.locator('.react-flow__node[data-id="validate"]').focus();await page.keyboard.press('Enter');
+  await expect(page.getByRole('complementary',{name:'Detalhes: Validar conciliação'})).toBeVisible();
+  await expectAccessible(page);await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Lista',exact:true}).click();
+  await expect(page.getByRole('button',{name:/Validar conciliação/})).toBeVisible();
+  await page.setViewportSize({width:390,height:844});await expectAccessible(page);
+  await page.getByRole('button',{name:/Validar conciliação/}).click();await expectAccessible(page);
 });
 
 test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {

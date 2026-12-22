@@ -56,7 +56,7 @@ class EngineBridge {
       return;
     }
     try {
-      respond({ ok: true, data: await this.hostRequestHandler(message.operation, message.payload) });
+      respond({ ok: true, data: await this.hostRequestHandler(message.operation, message.payload,{isActive:()=>!source.killed&&!source.stdin.destroyed}) });
     } catch (error) {
       const code = typeof error?.message === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(error.message)
         ? error.message : 'HOST_REQUEST_FAILED';
@@ -71,7 +71,7 @@ class EngineBridge {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error('O motor local demorou a responder. Confira a operação antes de tentar novamente.'));
-      }, ['alterdata.discover', 'source.directory', 'source.summary'].includes(operation) || operation.startsWith('repository.') ? 120000 : 15000);
+      }, ['alterdata.discover', 'source.directory', 'source.summary','source.accounting.read'].includes(operation) || operation.startsWith('repository.') ? 120000 : 15000);
       this.pending.set(id, { resolve, reject, timer });
       this.process.stdin.write(`${JSON.stringify({ id, operation, payload })}\n`, error => {
         if (error) this.fail();
@@ -97,10 +97,16 @@ class EngineBridge {
   }
 
   async startFiscalJob(id, reprocess=false, accounting=false) {
+    return this.startTaskJob(accounting?'--engine-job':'--fiscal-job',id,reprocess?['--fiscal-reprocess']:[]);
+  }
+
+  async startWorkflowJob(id) {return this.startTaskJob('--workflow-job',id);}
+
+  async startTaskJob(flag,id,extra=[]) {
     if(!/^[a-f0-9-]{36}$/.test(id)||this.workers.size>=2)throw new Error('Aguarde a conclusão das tarefas em andamento.');
     if(this.workers.has(id))return {started:true};
     const options=this.workerOptions;
-    const child=spawn(options.executable,[...options.args,accounting?'--engine-job':'--fiscal-job',id,...(reprocess?['--fiscal-reprocess']:[])],{cwd:options.cwd,env:options.env,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
+    const child=spawn(options.executable,[...options.args,flag,id,...extra],{cwd:options.cwd,env:options.env,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
     child.stderr.on('data',()=>{});
     const timer=setTimeout(()=>child.kill(),95000);
     let bytes=0;

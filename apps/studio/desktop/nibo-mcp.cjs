@@ -38,12 +38,12 @@ class NiboMcp {
       endpoint: MCP_URL, tools: s?.tools?.map(t => ({ name: t.name, description: t.description || '' })) || [] };
   }
 
-  async start(id) {
+  async start(id, {interactive=true}={}) {
     const existing = this.sessions.get(id);
     if (existing && ['connecting', 'waiting', 'connected'].includes(existing.status)) return this.status(id);
     const s = { status: 'connecting', message: 'Preparando acesso ao Nibo...', tools: [] };
     this.sessions.set(id, s);
-    s.task = this.connect(id, s).catch(() => {
+    s.task = this.connect(id, s, {interactive}).catch(() => {
       if (this.sessions.get(id) !== s) return;
       s.status = 'error';
       s.message = 'Nao foi possivel concluir a conexao MCP. Confira o login e a autorizacao do Nibo e tente novamente.';
@@ -51,10 +51,11 @@ class NiboMcp {
     return this.status(id);
   }
 
-  async connect(id, s) {
+  async connect(id, s, {interactive=true}={}) {
     let bundle = {};
     const active = (await this.vault.list()).filter(c => c.instance_id === id && c.label === VAULT_LABEL && !c.revoked);
     if (active.length) bundle = await this.vault.withCredential(active.at(-1).id, id, raw => JSON.parse(raw));
+    if(!interactive&&(!bundle.tokens||!bundle.client))throw Error('NIBO_AUTH_REQUIRED');
     let currentRef = active.at(-1)?.id;
     const persist = async () => {
       if (this.sessions.get(id) !== s) throw new Error('NIBO_CANCELLED');
@@ -92,7 +93,7 @@ class NiboMcp {
     const redirectUrl = `http://localhost:${s.server.address().port}/callback`;
     s.cancel = () => rejectCode(new Error('NIBO_CANCELLED'));
     // A new ephemeral loopback port needs a matching registered redirect URI.
-    if (bundle.redirectUrl !== redirectUrl) { delete bundle.client; delete bundle.tokens; bundle.redirectUrl = redirectUrl; }
+    if (bundle.redirectUrl !== redirectUrl) { if(!interactive)throw Error('NIBO_AUTH_REQUIRED');delete bundle.client; delete bundle.tokens; bundle.redirectUrl = redirectUrl; }
     s.timer = setTimeout(() => { rejectCode(new Error('NIBO_AUTH_TIMEOUT')); s.server.close(); }, 5 * 60 * 1000);
     let verifier;
     const provider = {
@@ -118,6 +119,7 @@ class NiboMcp {
         await persist();
       },
       redirectToAuthorization: async url => {
+        if(!interactive)throw Error('NIBO_AUTH_REQUIRED');
         if (url.origin !== 'https://passport.nibo.com.br') throw new Error('NIBO_AUTH_ORIGIN_REJECTED');
         s.status = 'waiting'; s.message = 'Entre na sua conta Nibo no navegador e autorize o Pari.';
         await this.openExternal(url.href);

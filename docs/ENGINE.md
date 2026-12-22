@@ -4,17 +4,17 @@ A tela **Conciliações** recebe a empresa e até dez exercícios em uma solicit
 
 ![Tela de conciliação com empresa e documentos exclusivamente sintéticos](images/sprint05-engine.png)
 
-A coleta remota de todas as fontes, paginação e retomada serão coordenadas na S06. Esta versão trabalha sobre as **evidências disponíveis** e mantém a cobertura remota pendente. Pedido em linguagem natural pertence à S07. Veja o [contrato da conciliação unificada](CONCILIACAO_UNIFICADA.md).
+A [automação visual S06](WORKFLOW.md) coordena a coleta nas fontes configuradas e autorizadas, paginação e retomada. A imagem acima preserva a interface histórica S05; a tela atual prioriza o canvas. Pedido em linguagem natural pertence à S07. Veja o [contrato unificado](CONCILIACAO_UNIFICADA.md).
 
 ## Usar no aplicativo
 
-1. Configure a fonte e atualize as empresas ativas em Integrações ou Conciliações.
-2. Escolha a empresa e informe anos separados por vírgula, por exemplo `2024, 2025`.
-3. Documentos preparados e fiscais entram na análise automaticamente. Use **Adicionar evidência** para arquivos adicionais da própria empresa.
-4. Clique em **Conciliar exercícios** e acompanhe os resultados por conta e mês.
-5. Examine divergências e pendências. **Exportar relatório auditável** salva JSON com todos os fatos, localizadores, hashes, versões e origens. O destino precisa ter nome novo.
+1. Configure a fonte, as empresas ativas e as pastas vinculadas.
+2. Em **Conciliações → Nova automação**, escolha empresa e anos, por exemplo `2024, 2025`.
+3. Acompanhe o fluxo e abra uma etapa para ver progresso ou impedimentos.
+4. Nos detalhes da engine, use **Adicionar evidência** para arquivos adicionais da própria empresa.
+5. Nos detalhes do resultado, examine pendências e use **Exportar relatório auditável**. O destino precisa ter nome novo.
 
-Conferência concluída significa que o processamento terminou. O resultado contábil pode continuar pendente ou divergente. O relatório não equivale a pacote de fechamento aprovado; o aplicativo não escreve lançamentos nos provedores.
+Uma etapa de processamento concluída não equivale a conciliação comprovada. O aplicativo não escreve lançamentos nos provedores nem transforma resultado pendente em pacote de fechamento aprovado.
 
 ## Formatos e identidade
 
@@ -65,7 +65,7 @@ Deduplicação reúne identidade/conteúdo iguais e preserva origens. Versões c
 
 ## Limites e testes
 
-Até 16 MiB por arquivo, mil documentos e cem mil fatos por execução; dez mil registros por documento estruturado; PDF até cem páginas e XLSX até 64 MiB descompactados. A interface detalha até cem itens da execução mais recente; relatórios completos e anteriores permanecem exportáveis. Interrupção não declara conclusão contábil.
+Até 16 MiB por arquivo, mil documentos e cem mil fatos por execução; dez mil registros por documento estruturado; PDF até cem páginas (até dez exigindo OCR por documento) e XLSX até 64 MiB descompactados. A interface detalha até cem itens da execução mais recente; relatórios completos e anteriores permanecem exportáveis. Interrupção não declara conclusão contábil.
 
 `npm run test:engine -- <release>` valida o pacote portátil com fontes sintéticas, dois exercícios, seletor nativo, worker, relatório, deduplicação e OCR real Windows. Testes também cobrem formatos, isolamento, valores, múltiplos, ambiguidade, folha congelada, baixas duplicadas e saldos. Eles não comprovam conciliação operacional real.
 

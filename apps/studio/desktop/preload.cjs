@@ -1,7 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const allowed = new Set([
-  'engine.queue','engine.snapshot','engine.start','engine.input.select','engine.report.export',
+  'workflow.create','workflow.snapshot','workflow.action','workflow.layout',
+  'engine.snapshot','engine.input.select','engine.report.export',
   'fiscal.status','fiscal.certificate.select','fiscal.certificate.revoke','fiscal.snapshot','fiscal.queue','fiscal.start','fiscal.document.export','fiscal.cursor.adopt',
   'fiscal.reprocess.start',
   'app.snapshot', 'setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',

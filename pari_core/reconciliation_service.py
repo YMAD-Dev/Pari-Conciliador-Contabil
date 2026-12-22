@@ -33,6 +33,14 @@ class ReconciliationService:
           );
           CREATE UNIQUE INDEX IF NOT EXISTS engine_one_pending ON engine_runs(source_instance_id,company_code)
             WHERE state IN ('queued','running');
+          CREATE TABLE IF NOT EXISTS engine_input_sources (
+            input_id TEXT NOT NULL,provider TEXT NOT NULL,source_id TEXT NOT NULL,external_id TEXT NOT NULL,
+            locator TEXT NOT NULL,source_version TEXT NOT NULL,
+            PRIMARY KEY(input_id,provider,source_id,external_id,locator,source_version)
+          );
+          CREATE TABLE IF NOT EXISTS engine_checkpoints(run_id TEXT PRIMARY KEY,documents_json TEXT NOT NULL,next_index INTEGER NOT NULL);
+          CREATE TABLE IF NOT EXISTS engine_parts(run_id TEXT NOT NULL,ordinal INTEGER NOT NULL,facts_json TEXT NOT NULL,extraction_json TEXT NOT NULL,PRIMARY KEY(run_id,ordinal));
+          CREATE TABLE IF NOT EXISTS engine_parse_cache(tax_id TEXT NOT NULL,sha256 TEXT NOT NULL,version TEXT NOT NULL,parsed_json TEXT NOT NULL,PRIMARY KEY(tax_id,sha256,version));
         ''')
 
     @staticmethod
@@ -46,7 +54,7 @@ class ReconciliationService:
         self.db.execute("UPDATE engine_runs SET state='interrupted',error_code='ENGINE_INTERRUPTED',updated_at=? WHERE state='running' AND updated_at<?",(now(),cutoff))
 
     def ingest(self,p):
-        self.keys(p,{'source_instance_id','company_code','id','name','sha256','size'})
+        self.keys(p,{'source_instance_id','company_code','id','name','sha256','size'},{'origin'})
         self.scope(p)
         if not isinstance(p['name'],str) or not re.fullmatch(r'[^\\/:*?"<>|\x00-\x1f]{1,200}',p['name']):raise ValueError('Nome inválido.')
         if not isinstance(p['id'],str) or not re.fullmatch(r'[a-f0-9-]{36}',p['id']):raise ValueError('Referência inválida.')
@@ -56,10 +64,16 @@ class ReconciliationService:
         if not content:raise ValueError('Arquivo vazio.')
         existing=self.db.execute('SELECT id FROM engine_inputs WHERE source_instance_id=? AND company_code=? AND sha256=? AND name=?',
             (p['source_instance_id'],p['company_code'],p['sha256'],p['name'])).fetchone()
-        if existing:return {'id':existing['id'],'duplicate':True}
-        self.db.execute('INSERT INTO engine_inputs VALUES(?,?,?,?,?,?,?)',(p['id'],p['source_instance_id'],p['company_code'],p['name'],p['sha256'],p['size'],now()))
-        self.audit('engine.input.imported',p['id'])
-        return {'id':p['id'],'duplicate':False}
+        origin=p.get('origin')
+        if origin is not None:
+            self.keys(origin,{'provider','source_id','external_id','locator'})
+            if origin['provider'] not in {'accounting','nibo-mcp'} or any(not isinstance(origin[k],str) or not 1<=len(origin[k])<=512 or any(ord(c)<32 for c in origin[k]) for k in ['source_id','external_id','locator']):raise ValueError('Origem inválida.')
+            if origin['source_id']!=p['source_instance_id'] and not self.db.execute('SELECT 1 FROM connector_instances WHERE id=? AND enabled=1',(origin['source_id'],)).fetchone():raise ValueError('Fonte de origem indisponível.')
+        identifier=existing['id'] if existing else p['id']
+        if not existing:self.db.execute('INSERT INTO engine_inputs VALUES(?,?,?,?,?,?,?)',(identifier,p['source_instance_id'],p['company_code'],p['name'],p['sha256'],p['size'],now()))
+        if origin:self.db.execute('INSERT OR IGNORE INTO engine_input_sources VALUES(?,?,?,?,?,?)',(identifier,origin['provider'],origin['source_id'],origin['external_id'],origin['locator'],p['sha256']))
+        self.audit('engine.input.imported',identifier)
+        return {'id':identifier,'duplicate':bool(existing)}
 
     def read(self,path,digest,size):
         if not isinstance(digest,str) or not re.fullmatch(r'[a-f0-9]{64}',digest):raise ValueError('Hash inválido.')
@@ -97,7 +111,10 @@ class ReconciliationService:
         if len(documents)>1000:raise ValueError('Mais de mil documentos; delimite a preparação por período antes de executar.')
         return documents
 
-    def run(self,p):
+    def run(self,p,*,source_gaps=None,incremental=False,cancel_check=None):
+        if incremental:
+            from .engine_incremental import run_incremental
+            return run_incremental(self,p,source_gaps=source_gaps,cancel_check=cancel_check)
         self.keys(p,{'id'})
         row=self.db.execute('SELECT * FROM engine_runs WHERE id=?',(p['id'],)).fetchone()
         if not row:raise ValueError('Conciliação não localizada.')
@@ -118,7 +135,7 @@ class ReconciliationService:
                     parsed['pages']=[{'page':r['page'],'method':r['method'],'text':r['text'][:4000],**({'confidence':r['confidence']} if 'confidence' in r else {})} for r in parsed.get('pages',[])]
                 except Exception as error:
                     parsed={'status':'blocked','error_code':error.code if isinstance(error,ConnectorError) else 'DOCUMENT_EXTRACTION_FAILED'}
-                origins=[dict(r) for r in self.db.execute('SELECT repository_id,resource_id,source_version FROM staged_document_sources WHERE document_id=?',(doc['id'],))] if doc['source']=='repository' else []
+                origins=[dict(r) for r in self.db.execute('SELECT repository_id,resource_id,source_version FROM staged_document_sources WHERE document_id=?',(doc['id'],))] if doc['source']=='repository' else [dict(r) for r in self.db.execute('SELECT provider,source_id,external_id,locator,source_version FROM engine_input_sources WHERE input_id=?',(doc['id'],))]
                 extractions.append({'document_id':doc['id'],'sha256':doc['sha256'],'source':doc['source'],'origins':origins,**parsed})
                 if parsed['status'] not in {'parsed','third-party'}:gaps.append('Documento '+doc['id']+': '+parsed['status'])
                 if len(facts)>100000:raise ValueError('Limite de fatos excedido.')
@@ -126,9 +143,10 @@ class ReconciliationService:
             company=self.scope(job)
             if company['tax_id']!=job['tax_id']:raise ValueError('Empresa alterada durante a execução.')
             # A engine da S05 não afirma que o snapshot local esgota fontes remotas.
-            gaps.append('Cobertura de todas as fontes remotas ainda não comprovada pelo coordenador; execução restrita às evidências disponíveis.')
+            if source_gaps is None:gaps.append('Cobertura de todas as fontes remotas ainda não comprovada pelo coordenador; execução restrita às evidências disponíveis.')
+            else:gaps.extend(source_gaps)
             result=reconcile(facts,request,company_tax_id=job['tax_id'],source_gaps=gaps)
-            result.update(request=request_data,company_tax_id=job['tax_id'],extractions=extractions,remote_collection='not-executed',checked_at=now())
+            result.update(request=request_data,company_tax_id=job['tax_id'],extractions=extractions,remote_collection='not-executed' if source_gaps is None else 'workflow-reviewed',checked_at=now())
             encoded=encode(result)
             if len(encoded.encode())>24*1024*1024:raise ValueError('Resultado excede o limite.')
             self.db.execute("UPDATE engine_runs SET state='succeeded',result_json=?,updated_at=? WHERE id=?",(encoded,now(),job['id']))

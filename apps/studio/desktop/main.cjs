@@ -10,6 +10,7 @@ const { EligibilityHost } = require('./eligibility.cjs');
 const { Microsoft365Repositories } = require('./microsoft365-repositories.cjs');
 const { FiscalHost } = require('./fiscal.cjs');
 const { importEvidence, exportReport } = require('./accounting.cjs');
+const {NiboWorkflow}=require('./nibo-workflow.cjs');
 
 app.setName('Pari');
 const developmentArgument = name => !app.isPackaged ? process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) : undefined;
@@ -34,6 +35,7 @@ let niboMcp;
 let eligibilityHost;
 let microsoft365;
 let fiscal;
+let niboWorkflow;
 let quitting = false;
 let queue = Promise.resolve();
 
@@ -51,8 +53,8 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
-  if(['engine.queue','engine.snapshot'].includes(operation))return engine.request(operation,payload);
-  if(operation==='engine.start' && keysMatch(payload,['id']))return engine.startFiscalJob(payload.id,false,true);
+  if(['workflow.create','workflow.snapshot','workflow.action','workflow.layout'].includes(operation))return engine.request(operation,payload);
+  if(operation==='engine.snapshot')return engine.request(operation,payload);
   if(operation==='engine.input.select' && keysMatch(payload,['source_instance_id','company_code']))return importEvidence({engine,directory:dataDirectory,dialog,window:mainWindow,scope:payload});
   if(operation==='engine.report.export' && keysMatch(payload,['source_instance_id','company_code','id']))return exportReport({engine,directory:dataDirectory,dialog,window:mainWindow,payload});
   if(operation==='fiscal.document.export') {
@@ -271,7 +273,31 @@ app.whenReady().then(async () => {
     secretArgs:app.isPackaged?[]:['-m','pari_core.studio_bridge'],secretCwd:app.isPackaged?process.resourcesPath:fiscalSource});
   engine = new EngineBridge({
     app, dataDirectory: path.join(dataDirectory, 'Database'), pythonPath: developmentArgument('engine-python'),
-    hostRequestHandler: async (operation, payload) => {
+    hostRequestHandler: async (operation, payload,worker) => {
+      if(operation==='workflow.host') {
+        if(!payload||typeof payload.operation!=='string'||typeof payload.run_id!=='string'||typeof payload.node_id!=='string')throw Error('HOST_REQUEST_REJECTED');
+        const scope=await engine.request('workflow.authorize-host',{id:payload.run_id,node_id:payload.node_id,operation:payload.operation});
+        if(payload.operation==='eligibility') {
+          const current=await engine.request('source.companies',{id:scope.source_instance_id});
+          if(current.companies.some(c=>c.external_id===scope.company_code&&c.eligible&&Date.parse(c.valid_until)>Date.now()+120000))return {valid:true};
+          await eligibilityHost.refresh(scope.source_instance_id);return {valid:true};
+        }
+        if(payload.operation==='fiscal-status') {
+          const status=await fiscal.status();return {available:status.bindings.some(b=>b.source_instance_id===scope.source_instance_id&&b.company_code===scope.company_code&&b.available)};
+        }
+        if(payload.operation==='accounting') {
+          const credentials=(await vault.list()).filter(c=>c.instance_id===scope.source_instance_id&&!c.revoked&&(!c.purpose||c.purpose==='generic'));
+          if(credentials.length!==1)return {state:'blocked',code:'WORKFLOW_CREDENTIAL_REQUIRED',checkpoint:payload.checkpoint||{}};
+          if(worker?.isActive()===false)throw Error('WORKFLOW_CANCELLED');
+          return vault.withCredential(credentials[0].id,scope.source_instance_id,password=>({credential:password}));
+        }
+        if(payload.operation==='financial') {
+          const state=await engine.request('bootstrap');
+          if(!state.instances.some(i=>i.id===scope.source_id&&i.enabled&&i.connector_id==='nibo.contador.mcp'))return {state:'blocked',code:'WORKFLOW_FINANCIAL_READ_REQUIRED',checkpoint:{}};
+          return niboWorkflow.step(payload,scope,()=>{if(worker?.isActive()===false)throw Error('WORKFLOW_CANCELLED');return engine.request('workflow.authorize-host',{id:payload.run_id,node_id:payload.node_id,operation:'financial'});});
+        }
+        throw Error('HOST_REQUEST_REJECTED');
+      }
       if(operation==='fiscal.collect')return fiscal.collect(payload);
       if(operation==='microsoft365.repository')return microsoft365.repository(payload);
       if (operation !== 'nibo.schedules.get'
@@ -283,6 +309,7 @@ app.whenReady().then(async () => {
   });
   eligibilityHost = new EligibilityHost({ directory: path.join(dataDirectory, 'PrivateProviders'), vault, engine });
   const entry = path.join(__dirname, '../dist/index.html');
+  niboWorkflow=new NiboWorkflow({nibo:niboMcp,vault,engine,directory:dataDirectory});
   const allowedUrl = pathToFileURL(entry).href;
   const isolatedSession = session.fromPartition('persist:pari-studio');
   isolatedSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -313,6 +340,12 @@ app.whenReady().then(async () => {
     return task;
   });
   await mainWindow.loadFile(entry);
+  let scheduling=false;
+  const workflowTimer=setInterval(async()=>{
+    if(scheduling||quitting)return;scheduling=true;
+    try{const due=await engine.request('workflow.ready',{});for(const id of due.ids)if(!engine.workers.has(id))await engine.startWorkflowJob(id);}catch{}finally{scheduling=false;}
+  },1500);
+  workflowTimer.unref();app.once('before-quit',()=>clearInterval(workflowTimer));
 }).catch(() => {
   if(quitting)return;
   dialog.showErrorBox('Pari', 'Não foi possível iniciar o aplicativo. Confira os arquivos da instalação e as permissões da pasta local.');
