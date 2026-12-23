@@ -141,8 +141,11 @@ test('conecta ao Alterdata com servidor, usuario e senha; deixa detalhes tecnico
   await expectAccessible(page);
   await dialog.getByRole('button', { name: 'Conectar e localizar bancos' }).click();
   await expect(dialog).toHaveCount(0);
+  await page.getByRole('button',{name:/Detalhes de/}).first().click();
+  await expect(page.getByRole('dialog')).toHaveClass(/integration-drawer/);await expectAccessible(page);
   await expect(page.getByLabel('Credencial no Cofre')).toHaveValue('credential-1');
   await expect(page.getByLabel('Credencial no Cofre').locator('option:checked')).toHaveText('Senha PostgreSQL');
+  await page.getByRole('button',{name:'Fechar detalhes',exact:true}).click();
   await page.getByRole('button', { name: 'Empresas e fontes' }).click();
   await expect(page.getByLabel('Exibir empresas')).toHaveValue('active');
   await expect(page.getByLabel('Empresa do Alterdata')).toBeDisabled();
@@ -448,14 +451,14 @@ for(const mode of ['parallel','sequential'] as const)test(`Fase 0 ${mode} mostra
   await page.getByRole('button',{name:'Conciliações',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Fases da conciliação'}).getByRole('button')).toHaveCount(7);
   await expect(page.getByRole('group',{name:'Progresso das etapas'})).toContainText('33%');await expectAccessible(page);
-  if(mode==='sequential'){
-    await expect(page.locator('.survey-queue-item strong')).toHaveText(['BD Alterdata','Google Drive','Rede']);
-    await expect(page.locator('.survey-queue-item.is-error')).toHaveCount(1);await expect(page.locator('.survey-queue-item.is-warning')).toHaveCount(1);
-    await page.getByRole('button',{name:/Google Drive/}).click();
-  }else{
-    await expect(page.locator('.react-flow__node.is-error')).toHaveCount(1);await expect(page.locator('.react-flow__node.is-warning')).toHaveCount(1);
-    await page.locator('.react-flow__node[data-id="google"]').click();
-  }
+  await expect(page.locator('.survey-queue')).toHaveCount(0);
+  await expect(page.locator('.react-flow__node')).toHaveCount(4);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(mode==='parallel'?0:3);
+  const book=await page.locator('.react-flow__node[data-id="book"]').boundingBox();const google=await page.locator('.react-flow__node[data-id="google"]').boundingBox();
+  if(mode==='parallel'){expect(Math.abs(book!.x-google!.x)).toBeLessThan(2);expect(google!.y).toBeGreaterThan(book!.y);}else expect(google!.x).toBeGreaterThan(book!.x);
+  await page.screenshot({path:`test-results/source-balloons-${mode}.png`,fullPage:true});
+  await expect(page.locator('.react-flow__node.is-error')).toHaveCount(1);await expect(page.locator('.react-flow__node.is-warning')).toHaveCount(1);
+  await page.locator('.react-flow__node[data-id="google"]').click();
   const card=page.getByRole('dialog',{name:'Confirmar informação'});
   await expect(card).toContainText('Não foram identificados dados');await expect(card).toContainText('Horizonte Serviços');await expect(card).toContainText('Google Drive');
   await expect(card.getByRole('checkbox')).toHaveCount(0);await expect(card.getByRole('button',{name:'Mapear documentos'})).toBeVisible();await expectAccessible(page);
@@ -474,6 +477,10 @@ for(const mode of ['parallel','sequential'] as const)test(`Fase 0 ${mode} mostra
   await card.getByRole('button',{name:'Confirmar informação',exact:true}).click();
   await expect(card).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>(window as unknown as {__folderDecision:{action:string;node_id:string}}).__folderDecision)).toEqual({id:'survey',node_id:'google',search_id:'search',action:'absent',candidate_ids:[]});
+  await page.getByRole('button',{name:'Lista',exact:true}).click();
+  const report=page.getByRole('region',{name:'Relatório do levantamento'});await expect(report.getByRole('row')).toHaveCount(4);
+  await report.getByRole('button',{name:'Concluídas',exact:true}).click();await expect(report.getByRole('row')).toHaveCount(2);await expect(report.getByRole('cell',{name:'Rede',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Fluxo',exact:true}).click();
   await page.setViewportSize({width:390,height:844});await expectAccessible(page);
 });
 
@@ -546,6 +553,15 @@ test('formulários usam estrutura compartilhada com campos agrupados e rodapé r
   await page.setViewportSize({width:390,height:844});
   const fields=page.locator('form label');const first=await fields.nth(0).boundingBox();const second=await fields.nth(1).boundingBox();expect(second!.y).toBeGreaterThan(first!.y+first!.height);
   await expectAccessible(page);
+});
+
+test('detalhes avançados do Alterdata mantêm fundo e textos legíveis',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.getByRole('button',{name:'Integrações',exact:true}).click();await page.getByRole('tab',{name:/Cat/}).click();
+  await page.getByRole('article').filter({hasText:'Alterdata PostgreSQL'}).getByRole('button',{name:'Adicionar',exact:true}).click();
+  const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'Detalhes tecnicos'}).click();
+  await expect(dialog.locator('.connector-advanced')).toHaveCSS('background-color','rgb(20, 23, 29)');await expectAccessible(page);
+  await page.screenshot({path:'test-results/alterdata-advanced-contrast.png',fullPage:true});
 });
 
 test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {

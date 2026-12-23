@@ -15,8 +15,8 @@ export function Busy({ children = 'Salvando…' }: { children?: ReactNode }) {
   return <><LoaderCircle size={16} className="spinner" aria-hidden="true" />{children}</>;
 }
 
-export function Dialog({ title, children, onClose, busy = false, wide = false, error = '' }: {
-  title: string; children: ReactNode; onClose: () => void; busy?: boolean; wide?: boolean; error?: string;
+export function Dialog({ title, children, onClose, busy = false, wide = false, error = '', drawer = false }: {
+  title: string; children: ReactNode; onClose: () => void; busy?: boolean; wide?: boolean; error?: string; drawer?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const headingId = useId();
@@ -25,7 +25,7 @@ export function Dialog({ title, children, onClose, busy = false, wide = false, e
     element?.showModal();
     return () => { element?.close(); };
   }, []);
-  return <dialog ref={ref} className={`dialog ${wide ? 'wide' : ''}`} aria-labelledby={headingId}
+  return <dialog ref={ref} className={`dialog ${wide ? 'wide' : ''} ${drawer ? 'integration-drawer' : ''}`} aria-labelledby={headingId}
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <div className="dialog-heading"><h2 id={headingId}>{title}</h2><button className="icon-button" aria-label="Fechar janela" disabled={busy} onClick={onClose}><X size={20} /></button></div>
     {error && <p className="field-error" role="alert">{error}</p>}

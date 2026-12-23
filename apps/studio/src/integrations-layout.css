@@ -1,0 +1,15 @@
+.connector-list,.catalog-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:14px}
+.connector-list .connector-instance,.catalog-list .catalog-item{min-width:0;padding:18px;border-radius:12px;display:flex;flex-direction:column;gap:12px;margin:0}
+.connector-instance .connector-instance-header{flex-wrap:wrap;gap:10px}
+.connector-instance .connector-identity{flex-wrap:wrap;gap:10px;align-items:center}
+.connector-instance .connector-identity>div{flex:1;min-width:150px}
+.connector-instance .connector-identity .status{margin-left:0}
+.repository-connections{margin-top:14px}
+.connector-instance h2,.catalog-item h2{font-size:15px;margin:0}
+.connector-instance .connector-toolbar{display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid #d6dce5;padding-top:12px;margin-top:auto}
+.connector-instance .connector-toolbar .button{font-size:11px;min-height:32px;padding:6px 8px}
+.connector-instance .connector-toolbar .switch{margin:0}
+.catalog-item .catalog-description>p{font-size:12px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.catalog-item .capability-list{display:none}.catalog-item .catalog-action{margin-top:auto;display:flex;align-items:center;justify-content:space-between}
+dialog.integration-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);height:100dvh;max-height:100dvh;border-radius:14px 0 0 14px;border:1px solid #45556b;padding:26px;box-shadow:-15px 0 60px #0006}
+.integration-drawer .connector-result{color:#cad5e5}.integration-drawer .version{color:#b8c8dd}

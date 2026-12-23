@@ -73,7 +73,7 @@ export default function App() {
       <main ref={content} id="conteudo" className="workspace-content" tabIndex={-1} aria-busy={busy}>
         {page === 'overview' && <Dashboard {...props} navigate={navigate} />}
         {page === 'reconciliations' && <Suspense fallback={<p role="status">Abrindo automação…</p>}><WorkflowView {...props} onConfigure={navigate} /></Suspense>}
-        {page === 'connectors' && <Connectors {...props} />}
+        {page === 'connectors' && <Connectors {...props} onOpenDocuments={()=>navigate('documents')} />}
         {page === 'documents' && <Repositories {...props} />}
         {page === 'fiscal' && <Fiscal {...props} />}
         {page === 'vault' && <Vault {...props} />}

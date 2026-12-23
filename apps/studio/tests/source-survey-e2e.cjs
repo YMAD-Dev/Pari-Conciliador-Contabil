@@ -37,9 +37,9 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   await expect(page.locator('.react-flow__node.is-error')).toHaveCount(1);
   await expect.poll(async()=>(await snapshot()).selected.state,{timeout:60000}).toBe('needs_attention');
   await page.getByLabel('Execução das buscas').selectOption('sequential');
-  await expect(page.getByRole('list',{name:'Fila de levantamento de fontes'})).toBeVisible();
+  await expect(page.locator('.react-flow__node')).toHaveCount(6);await expect(page.locator('.react-flow__edge')).toHaveCount(5);
   const sequential=await snapshot();assert.equal(sequential.survey.percent,80);assert.equal(sequential.survey.sources[0].kind,'accounting');
-  await app.close();app=null;await launch();await expect(page.getByRole('list',{name:'Fila de levantamento de fontes'})).toBeVisible();
+  await app.close();app=null;await launch();await expect(page.locator('.react-flow__node')).toHaveCount(6);await expect(page.locator('.react-flow__edge')).toHaveCount(5);
   const after=await snapshot();assert.equal(after.survey.percent,80);assert.equal(after.survey.mode,'sequential');assert.equal(after.nodes.find(n=>n.kind==='inventory').state,'queued');
   await page.screenshot({path:path.join(scratch,'source-survey-native.png'),fullPage:false});
   console.log(JSON.stringify({status:'PASS',synthetic:true,explicit_fiscal_consent:true,parallel_sources_displayed:true,parallel_dispatch_recorded:true,empty_source_confirmed_and_counted:true,error_does_not_stop_other_sources:true,phase_one_gate_preserved:true,seven_phases:true,mode_switch_preserves_progress:true,restart_persists_decisions:true,scratch}));

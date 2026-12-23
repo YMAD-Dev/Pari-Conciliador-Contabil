@@ -1,0 +1,75 @@
+{
+  "source": "Brand assets provided by project owner; original artwork preserved, padded on white and encoded as WebP",
+  "assets": [
+    {
+      "file": "alterdata.webp",
+      "original": "alterdata.png",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "conta_azul.webp",
+      "original": "conta_azul.jpg",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "google_drive.webp",
+      "original": "google_drive.webp",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "lumen_braia.webp",
+      "original": "lumen_braia.svg",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "nibo.webp",
+      "original": "nibo.png",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "one_drive.webp",
+      "original": "one_drive.jpg",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "postgresql.webp",
+      "original": "postgresql.png",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "rede_pastas.webp",
+      "original": "rede_pastas.png",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "sefaz.webp",
+      "original": "sefaz.png",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    },
+    {
+      "file": "sharepoint.webp",
+      "original": "sharepoint.jpg",
+      "width": 256,
+      "height": 256,
+      "background": "white"
+    }
+  ]
+}

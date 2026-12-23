@@ -1,0 +1,36 @@
+.workflow-page{background:#0b0d12;color:#e6e9ef;color-scheme:dark}
+.workflow-page .workflow-stage{background:#0b0d12}
+.workflow-immersive .navigation-capsule{top:12px;max-width:calc(100vw - 580px)}
+.workflow-immersive .navigation-destination{font-size:10px;padding:8px 7px}
+.workflow-page .workflow-dock{top:0;padding:12px 16px;min-height:72px;background:#0b0d12;border-bottom:1px solid #273043}
+.workflow-page .workflow-title{display:none}
+.workflow-page .workflow-picker{max-width:225px;min-width:160px}
+.workflow-page .workflow-toolbar-actions{gap:6px}
+.workflow-page .workflow-toolbar-actions{position:absolute;right:64px;top:12px}
+.workflow-page .workflow-toolbar>.button:last-child{position:absolute;right:16px;top:12px}
+.workflow-page .workflow-confirmations{position:fixed;left:200px;top:128px}
+.workflow-page .workflow-upgrade{position:fixed;left:18px;top:80px}
+.workflow-page .workflow-toolbar .button:has(svg){font-size:0;width:34px;min-width:34px;padding:6px;gap:0}
+.workflow-page .workflow-view-switch button{font-size:0;width:34px;padding:6px}
+.workflow-page .workflow-dock .workflow-run-status{display:inline-flex;position:absolute;top:135px;left:18px;font-size:10px;background:#121722;color:#e6e9ef;border:1px solid #48556b}
+.workflow-page .survey-mode-label{position:fixed;top:84px;left:18px}
+.workflow-page .survey-phases{top:84px;left:190px;right:285px;gap:10px;padding:0}
+.workflow-page .survey-phases strong{font-size:11px;white-space:nowrap}
+.workflow-page .survey-phases button{display:block;min-width:82px;padding:9px 2px;border:0;border-top:2px solid #273043;border-radius:0;background:transparent;color:#b9c4d5}
+.workflow-page .survey-phases button[aria-current=step]{color:white;border-color:#60a5fa;background:transparent}
+.workflow-page .survey-phases button>span,.workflow-page .survey-phases small{display:none}
+.workflow-page .workflow-progress-panel{top:80px;right:16px;min-width:200px;padding:10px;border-radius:10px;background:#121722}
+.workflow-page .workflow-status-bar{bottom:0;left:0;right:0;min-height:48px;border-radius:0;border-width:1px 0 0;background:#0b0d12;padding:10px 18px}
+.workflow-page .workflow-status-metrics{gap:18px}.workflow-page .workflow-status-metrics svg{display:none}.workflow-page .workflow-status-metrics>div{display:flex;align-items:center;gap:8px}.workflow-page .workflow-status-metrics dd{margin:0;font-size:12px}.workflow-page .workflow-status-metrics dt{font-size:10px}
+.workflow-page .flow-node-content strong{font-size:13px;color:#f1f5f9}
+.workflow-page .flow-node-content small{font-size:11px;color:#b8c8dd}
+.workflow-page .flow-node-kind{font-size:9px;color:#bac7da}
+.workflow-page .react-flow__node{min-height:72px;background:#121722;border-color:#3a4a60;box-shadow:none}
+.workflow-page .flow-node-icon{background:transparent;border-radius:8px}
+.integration-logo{object-fit:contain;background:white;border-radius:8px;flex-shrink:0;padding:3px}
+.workflow-page .workflow-list{padding-top:160px;background:#0b0d12}
+.workflow-page .workflow-inspector{color:#1e293b;background:#fff}
+.workflow-page .workflow-inspector :is(h2,h3,.folder-candidate){color:#1e293b}
+@media(max-width:1050px){.workflow-immersive .navigation-capsule{max-width:calc(100vw - 32px);top:10px}.workflow-page .workflow-dock{top:72px}.workflow-page .survey-phases{top:150px;left:16px}.workflow-page .survey-mode-label{top:140px}.workflow-page .workflow-progress-panel{top:210px}.workflow-page .survey-phases{top:185px;right:16px}.workflow-page .workflow-list{padding-top:265px}}
+
+.source-report{height:100%;overflow:auto;padding:170px 24px 70px;color:#e6e9ef;background:#0b0d12}.source-report dl{display:flex;gap:32px}.source-report dt{font-size:11px;color:#bdc8d9}.source-report dd{font-size:23px;margin:4px 0 18px}.source-report-tools{display:flex;gap:8px;margin:16px 0}.source-report-tools label{margin-left:auto}.source-report button,.source-report input{background:#121722;color:#e6e9ef;border:1px solid #536079;border-radius:8px;padding:8px 12px;font-size:12px}.source-report button[aria-pressed=true]{background:#233651}.source-report :is(th,td){background:#0b0d12;color:#e6e9ef;border-color:#303b4f;padding:14px 8px}.source-report-name{display:flex;align-items:center;gap:10px}@media(max-width:700px){.source-report{padding-top:270px}.source-report-tools{flex-wrap:wrap}.source-report dl{gap:16px;flex-wrap:wrap}}

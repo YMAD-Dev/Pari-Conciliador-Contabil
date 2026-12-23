@@ -49,5 +49,7 @@
 .dialog .text-button,.dialog .text-button[aria-expanded],.dialog .text-button:hover{color:#dce6f7;background:transparent}
 .documents-panel:has(input,select) .button.quiet{color:#e4e4eb;background:transparent}
 .dialog table td strong,.documents-panel:has(input,select) table td strong{color:inherit}
+.dialog .connector-advanced{background:#14171d;border:1px solid #485363;border-radius:8px;padding:16px;color:#e6edf7}
+.dialog .connector-advanced :is(label,small){color:#d5dfef}
 .onboarding-form .stepper{margin-bottom:28px}.onboarding-form .stepper li{color:#b8b8c2}.onboarding-form .stepper li.active{color:#fafafa}
 @media(max-width:600px){.pari-form,.onboarding-form .choice-group{grid-template-columns:minmax(0,1fr)}.pari-form>label{grid-column:1/-1!important}.dialog{padding:20px}.pari-form .form-actions{gap:8px}.pari-form .form-actions .button{white-space:normal}}

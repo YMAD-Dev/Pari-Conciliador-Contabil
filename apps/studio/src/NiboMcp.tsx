@@ -1,3 +1,4 @@
+import IntegrationLogo from './IntegrationLogo';
 import { useEffect, useState } from 'react';
 import { Form, Button, Busy, Dialog, Notice } from './components';
 import { request, type ConnectorInstance, type PageProps } from './types';
@@ -51,7 +52,7 @@ export function NiboMcpCard({ instance, run, busy, onRemove }: Pick<PageProps, '
   const waiting = ['connecting', 'waiting'].includes(status.status);
   const connected = status.status === 'connected';
   return <article className="panel connector-instance">
-    <div className="connector-identity"><div><h2>{instance.label}</h2><p>Nibo Contador · MCP oficial</p></div><span className={`status ${connected ? 'success' : 'neutral'}`}>{connected ? 'Conectado' : waiting ? 'Aguardando autorização' : 'Desconectado'}</span></div>
+    <div className="connector-identity"><div><h2><IntegrationLogo name="nibo"/> {instance.label}</h2><p>Nibo Contador · MCP oficial</p></div><span className={`status ${connected ? 'success' : 'neutral'}`}>{connected ? 'Conectado' : waiting ? 'Aguardando autorização' : 'Desconectado'}</span></div>
     <p className="connector-result" role="status">{status.message}</p>
     <div className="connector-toolbar">
       {!connected && <Button disabled={busy || waiting || !instance.enabled} onClick={async () => { const result = await run<Status>('nibo.mcp.connect', { id: instance.id }); if (result) setStatus(result); }}>{waiting ? <Busy /> : 'Conectar minha conta Nibo'}</Button>}
@@ -63,7 +64,7 @@ export function NiboMcpCard({ instance, run, busy, onRemove }: Pick<PageProps, '
       {(connected || waiting) && <Button variant="quiet" disabled={busy} onClick={async () => { const result = await run<Status>('nibo.mcp.disconnect', { id: instance.id }); if (result) { setStatus(result); setClients(''); } }}>Desconectar neste computador</Button>}
       <Button variant="quiet" disabled={busy || waiting} onClick={onRemove}>Remover conexão</Button>
     </div>
-    {details && <div className="connector-advanced"><p>{endpoint}</p><p>A autorização é exclusiva deste Pari. Desconectar remove os tokens locais; gerencie também os acessos autorizados na sua conta Nibo.</p><p>{status.tools.length} ferramentas anunciadas pelo Nibo. Nesta versão, o Pari permite somente consultar clientes.</p><ul>{status.tools.map(tool => <li key={tool.name}>{tool.name}</li>)}</ul></div>}
+    {details && <Dialog drawer title="Detalhes da conexão Nibo" onClose={()=>setDetails(false)}><IntegrationLogo name="nibo" size={52}/><p>{endpoint}</p><p>A autorização é exclusiva deste Pari. Desconectar remove os tokens locais; gerencie também os acessos autorizados na sua conta Nibo.</p><p>{status.tools.length} ferramentas anunciadas pelo Nibo. Nesta versão, o Pari permite somente consultar clientes.</p><ul>{status.tools.map(tool => <li key={tool.name}>{tool.name}</li>)}</ul></Dialog>}
     {clients && <Dialog title="Clientes retornados pelo Nibo" onClose={() => setClients('')}><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{clients}</pre></Dialog>}
   </article>;
 }
