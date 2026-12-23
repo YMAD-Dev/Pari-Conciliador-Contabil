@@ -110,6 +110,36 @@ class RepositoryQueueTests(unittest.TestCase):
         self.assertTrue(list((self.base/'private'/'Documents').rglob('*.blob')))
         self.assertEqual((self.root/'report.txt').read_text(encoding='utf-8'),'documento sintético')
 
+    def test_preparation_paginates_real_totals_and_keeps_deduplicated_documents_separate(self):
+        for name in ['original.txt','copy.txt']:
+            self.service.run({'id':self.queued(name)['id']})
+        pending=self.queued('pending.txt')
+        base=dict(self.db.execute('SELECT * FROM document_transfer_jobs WHERE id=?',(pending['id'],)).fetchone())
+        for i in range(126):
+            row={**base,'id':f'page-{i:03}','idempotency_key':f'page-{i:03}','resource_id':f'page-{i:03}.txt',
+                 'company_code':'other' if i==125 else '42','state':'blocked' if i==0 else 'queued'}
+            self.db.execute('INSERT INTO document_transfer_jobs ('+','.join(row)+') VALUES ('+','.join('?' for _ in row)+')',list(row.values()))
+        scope={'source_instance_id':'source-test','company_code':'42','page_size':10}
+        first=self.service.preparation(scope)
+        self.assertEqual(first['summary'],{'total':128,'pending':126,'succeeded':2,'attention':1,'documents':1})
+        self.assertEqual(len(first['jobs']),10)
+        self.assertEqual(first['documents'][0]['source_count'],2)
+        self.assertEqual(first['documents'][0]['name'],'original.txt')
+        second=self.service.preparation({**scope,'queue_offset':10})
+        self.assertTrue({j['id'] for j in first['jobs']}.isdisjoint(j['id'] for j in second['jobs']))
+        last=self.service.preparation({**scope,'queue_offset':120})
+        self.assertEqual(len(last['jobs']),6)
+        self.assertEqual(self.service.preparation({**scope,'queue_offset':900})['queue_offset'],120)
+        self.assertEqual(self.service.preparation({**scope,'company_code':'other'})['summary']['total'],1)
+        self.assertEqual(self.service.preparation({**scope,'company_code':"' OR 1=1 --"})['summary']['total'],0)
+        self.assertNotIn('page-124',{j['id'] for j in self.service.jobs()['jobs']})
+        self.assertEqual(self.service.jobs({'id':'page-124'})['jobs'][0]['id'],'page-124')
+        self.assertEqual(self.service.jobs({'id':"' OR 1=1 --"})['jobs'],[])
+
+    def test_preparation_rejects_invalid_pagination_and_incomplete_scope(self):
+        for payload in [{'page_size':True},{'page_size':0},{'page_size':101},{'queue_offset':-1},{'document_offset':1.5},{'queue_offset':True},{'company_code':'42'},{'unknown':1}]:
+            with self.subTest(payload=payload),self.assertRaises(ConnectorError):self.service.preparation(payload)
+
     def test_expired_company_blocks_job_and_can_retry_after_refresh(self):
         job=self.queued()
         self.active=False

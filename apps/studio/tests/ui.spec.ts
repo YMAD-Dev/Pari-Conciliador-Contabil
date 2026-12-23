@@ -43,7 +43,14 @@ const windowMocks = `(() => {
     if(op==='repository.index.resources')return {ok:true,data:{resources:[],known:0,available:null}};
     if(op==='repository.output.packages')return {ok:true,data:{packages:[]}};
     if(op==='repository.output.jobs')return {ok:true,data:{jobs:[]}};
-    if(op==='repository.list')return {ok:true,data:{repositories:[...repositories]}};
+    if(op==='repository.list')return {ok:true,data:{repositories:window.__repositoryFixture||[...repositories]}};
+    if(op==='repository.preparation'){
+      const fixture=window.__preparationFixture||{jobs:repositoryJobs,documents:stagedDocuments};
+      const scoped=j=>(!p.company_code||j.company_code===p.company_code)&&(!p.source_instance_id||!j.source_instance_id||j.source_instance_id===p.source_instance_id);
+      const all=fixture.jobs.filter(scoped),docs=fixture.documents.filter(scoped),pending=all.filter(j=>j.state!=='succeeded');const size=p.page_size||10;
+      const qo=Math.min(p.queue_offset||0,Math.max(0,Math.floor((pending.length-1)/size)*size)),dof=Math.min(p.document_offset||0,Math.max(0,Math.floor((docs.length-1)/size)*size));
+      return {ok:true,data:{summary:{total:all.length,pending:pending.length,succeeded:all.length-pending.length,attention:pending.filter(j=>['blocked','failed','interrupted'].includes(j.state)).length,documents:docs.length},jobs:pending.slice(qo,qo+size),documents:docs.slice(dof,dof+size),queue_offset:qo,document_offset:dof,page_size:size}};
+    }
     if(op==='repository.queue.list')return {ok:true,data:{jobs:repositoryJobs.map(j=>({...j}))}};
     if(op==='repository.documents')return {ok:true,data:{documents:[...stagedDocuments]}};
     if(op==='repository.select-folder'){repositories.push({id:'repository-test',label:p.label,kind:'filesystem',root_path:'/demo/documents',enabled:true});return {ok:true,data:{id:'repository-test'}};}
@@ -114,7 +121,9 @@ test('instala, testa, desabilita e remove conexão demonstrativa', async ({ page
   await page.getByRole('button', { name: 'Testar conexão' }).click();
   await expect(page.getByText('Teste aprovado')).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('checkbox', { name: 'Habilitar Contabilidade demonstrativa' }).uncheck({ force: true });
+  await page.getByRole('checkbox', { name: 'Habilitar Contabilidade demonstrativa' }).click({ force: true });
+  await expect(page.getByRole('article').filter({hasText:'Contabilidade demonstrativa'})).toHaveCount(0);
+  await page.getByRole('button',{name:/Desabilitadas/}).click();
   await page.getByRole('button', { name: 'Remover Contabilidade demonstrativa' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remover conexão' }).click();
   await expect(page.getByText('Minhas conexões vazia')).toHaveCount(0);
@@ -194,20 +203,46 @@ test('pasta usa seleção nativa e só prepara documentos para empresa ativa', a
   await connection.getByRole('button', { name: 'Conectar e localizar bancos' }).click();
   await page.getByRole('button', { name: 'Documentos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Escolha onde seus documentos ficam' })).toBeVisible();
+  await page.getByRole('button',{name:'Gerenciar fontes'}).click();
   await page.getByRole('button', { name: 'Adicionar pasta', exact: true }).click();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Escolher pasta no computador' }).click();
+  await page.getByRole('button',{name:'Documentos',exact:true}).click();
+  await page.getByLabel('Pasta de documentos').selectOption('repository-test');
   await expect(page.getByRole('button', { name: 'Preparar relatorio.pdf' })).toBeDisabled();
   await page.getByRole('button', { name: 'Atualizar atividade das empresas' }).click();
   await page.getByLabel('Empresa do documento').selectOption('42');
   await page.getByRole('button', { name: 'Preparar relatorio.pdf' }).click();
   await page.getByRole('button', { name: 'Executar preparação' }).click();
+  await page.getByRole('tab',{name:/^Preparados/}).click();
   await expect(page.getByRole('heading', { name: 'Documentos preparados' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Aguardando conferência', exact: true })).toBeVisible();
   await expectAccessible(page);
   await page.screenshot({ path: 'test-results/documents-desktop.png', fullPage: true });
   await page.clock.fastForward(901000);
   await expect(page.getByRole('button', { name: 'Preparar relatorio.pdf' })).toBeDisabled();
+});
+
+test('preparação usa totais reais, paginação e abas; fontes desabilitadas ficam fora da lista',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.evaluate(()=>{
+    (window as unknown as Record<string,unknown>).__repositoryFixture=[{id:'old',label:'Pasta antiga',provider:'filesystem',enabled:false},{id:'active',label:'Pasta ativa',provider:'filesystem',enabled:true,access_mode:'input'}];
+    (window as unknown as Record<string,unknown>).__preparationFixture={jobs:Array.from({length:160},(_,i)=>({id:`j${i}`,resource_id:`arquivo-${i}.pdf`,repository_label:'Pasta ativa',company_code:'42',state:i<137?'succeeded':i===138?'blocked':'queued',attempts:0,error_code:null})),documents:Array.from({length:135},(_,i)=>({id:`d${i}`,name:`documento-${i}.pdf`,company_code:'42',source_count:1,identity_state:'unverified'}))};
+  });
+  await page.getByRole('button',{name:'Integrações',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Pasta ativa',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Pasta antiga'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Documentos',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Adicionar pasta',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Adicionar Microsoft 365'})).toHaveCount(0);
+  const prep=page.getByRole('region',{name:'Preparação de documentos'});
+  await expect(prep).toContainText('23/160');await expect(prep).toContainText('137/160');await expect(prep).toContainText('86%');
+  await expect(prep.getByRole('progressbar')).toHaveAttribute('value','137');await expect(prep.getByRole('progressbar')).toHaveAttribute('max','160');
+  await expect(prep.getByRole('row')).toHaveCount(11);await prep.getByRole('button',{name:'Próxima página',exact:true}).click();await expect(prep).toContainText('11–20 de 23');
+  await prep.getByRole('button',{name:'Próxima página',exact:true}).click();await expect(prep.getByRole('row')).toHaveCount(4);await expect(prep).toContainText('21–23 de 23');
+  await prep.getByRole('tab',{name:/^Preparados/}).click();await expect(prep.getByRole('row')).toHaveCount(11);await expect(prep).toContainText('1–10 de 135');
+  await prep.getByRole('button',{name:'Próxima página',exact:true}).click();await expect(prep).toContainText('11–20 de 135');await expectAccessible(page);
+  await page.screenshot({path:'test-results/documents-compact-desktop.png',fullPage:true});
+  await prep.getByRole('tab',{name:/^Preparados/}).focus();await page.keyboard.press('ArrowLeft');await expect(prep.getByRole('tab',{name:/^Fila/})).toBeFocused();
+  await page.setViewportSize({width:390,height:844});await expectAccessible(page);await page.screenshot({path:'test-results/documents-compact-mobile.png',fullPage:true});
 });
 
 test('fiscal exige empresa ativa e permite mapear planilha protegida sem declarar cobertura completa',async({page})=>{
@@ -249,7 +284,7 @@ test('configura Microsoft 365 com IDs públicos e escolhe a pasta sem informar I
   await page.getByRole('button',{name:'Continuar'}).click();
   await page.getByRole('button',{name:'Continuar'}).click();
   await page.getByRole('button',{name:'Concluir configuração'}).click();
-  await page.getByRole('button',{name:'Documentos',exact:true}).click();
+  await page.getByRole('button',{name:'Integrações',exact:true}).click();
   await page.getByRole('button',{name:'Adicionar Microsoft 365'}).click();
   const dialog=page.getByRole('dialog');
   await expectAccessible(page);
@@ -257,12 +292,18 @@ test('configura Microsoft 365 com IDs públicos e escolhe a pasta sem informar I
   await dialog.getByLabel('ID do aplicativo do Pari').fill('20000000-0000-4000-8000-000000000002');
   await expect(dialog.locator('input[type="password"]')).toHaveCount(0);
   await dialog.getByRole('button',{name:'Salvar e entrar na Microsoft'}).click();
+  await page.getByRole('button',{name:'Detalhes de Documentos Microsoft 365'}).click();
   await page.getByRole('button',{name:'Escolher biblioteca e pasta'}).click();
   await page.getByRole('button',{name:'Abrir Biblioteca sintética'}).click();
   await page.getByRole('button',{name:'Abrir Clientes sintéticos'}).click();
   await page.getByRole('button',{name:'Usar esta pasta'}).click();
   await expect(page.getByText(/Pasta selecionada/)).toBeVisible();
+  await page.getByRole('button',{name:'Documentos',exact:true}).click();
   await expect(page.getByLabel('Pasta de documentos').locator('option')).toHaveCount(2);
+  await expect(page.getByRole('heading',{name:'OneDrive e SharePoint'})).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Entregar pacotes'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Entregas',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Entregas'})).toContainText('Entregar pacotes');
 });
 
 test('cofre mostra apenas referencias ativas e fica vazio apos revogar a ultima', async ({ page }) => {

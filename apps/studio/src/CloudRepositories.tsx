@@ -1,3 +1,4 @@
+import IntegrationLogo from './IntegrationLogo';
 import { useEffect, useState } from "react";
 import { Button, Dialog, Notice } from "./components";
 import { request, type PageProps } from "./types";
@@ -19,7 +20,8 @@ const states: Record<string, string> = {
   error: "Revisar autorização",
 };
 
-export default function CloudRepositories({ run, busy }: PageProps) {
+export default function CloudRepositories({ run, busy, hiddenIds=[], onCount }: PageProps & {hiddenIds?:string[];onCount?:(count:number)=>void}) {
+  const [detailsId,setDetailsId]=useState('');
   const [connections, setConnections] = useState<Connection[]>([]);
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState("Documentos Microsoft 365");
@@ -54,12 +56,14 @@ export default function CloudRepositories({ run, busy }: PageProps) {
       window.clearInterval(timer);
     };
   }, []);
+  const visible=connections.filter(c=>!hiddenIds.includes(c.id));
+  useEffect(()=>{onCount?.(visible.length);},[visible.length,onCount]);
   const roots = async (connection: Connection) => {
     const result = await run<{ folders: Folder[] }>("microsoft365.roots", {
       id: connection.id,
     });
     if (result) {
-      setChoosing(connection);
+      setDetailsId('');setChoosing(connection);
       setFolders(result.folders);
       setCurrent(null);
       setHistory([]);
@@ -84,7 +88,7 @@ export default function CloudRepositories({ run, busy }: PageProps) {
     }
   };
   return (
-    <section className="panel documents-panel">
+    <section className="cloud-integrations" aria-label="Microsoft 365">
       <div className="connector-toolbar">
         <h2>OneDrive e SharePoint</h2>
         <Button
@@ -95,24 +99,15 @@ export default function CloudRepositories({ run, busy }: PageProps) {
           Adicionar Microsoft 365
         </Button>
       </div>
-      <p>
-        Autorize a conta no navegador e escolha a biblioteca e a pasta que o
-        Pari poderá usar.
-      </p>
       {error && (
         <p role="alert" className="field-error">
           {error}
         </p>
       )}
-      {connections.map((connection) => (
-        <article className="documents-cloud-connection" key={connection.id}>
-          <strong>{connection.label}</strong>
-          <p>
-            {states[connection.status] || connection.status} ·{" "}
-            {connection.provider === "sharepoint" ? "SharePoint" : "OneDrive"}
-            {connection.bound ? " · Pasta selecionada" : ""}
-          </p>
-          <p>{connection.message}</p>
+      <div className="connector-list documents-cloud-grid">{visible.map(connection=><article className="panel connector-instance" key={connection.id}>
+        <IntegrationLogo name={connection.provider}/><h2>{connection.label}</h2><p>{states[connection.status]||connection.status}{connection.bound?' · Pasta selecionada':''}</p>
+        <Button variant="secondary" onClick={()=>setDetailsId(connection.id)}>Detalhes de {connection.label}</Button>
+        {detailsId===connection.id&&<Dialog drawer title={connection.label} onClose={()=>setDetailsId('')} busy={busy}><p>{connection.message}</p>
           <div className="connector-toolbar">
             {connection.status !== "connected" && (
               <Button
@@ -153,8 +148,8 @@ export default function CloudRepositories({ run, busy }: PageProps) {
               </Button>
             )}
           </div>
-        </article>
-      ))}
+        </Dialog>}
+      </article>)}</div>
       {open && (
         <Dialog
           title="Conectar Microsoft 365"

@@ -187,7 +187,7 @@ class LocalApplication:
         methods={'repository.list':self.repositories.list_repositories,'repository.create':self.repositories.create,
                  'repository.cloud.register':self.repositories.register_cloud,
                  'repository.browse':self.repositories.browse,'repository.document.queue':self.repositories.enqueue,
-                 'repository.queue.list':self.repositories.jobs,'repository.documents':self.repositories.documents,
+                 'repository.queue.list':self.repositories.jobs,'repository.documents':self.repositories.documents,'repository.preparation':self.repositories.preparation,
                  'repository.job.run':self.repositories.run,'repository.job.retry':self.repositories.retry}
         methods.update({'repository.output.import':self.outputs.import_package,'repository.output.packages':self.outputs.packages,
                         'repository.output.review':self.outputs.review,'repository.output.queue':self.outputs.enqueue,
@@ -197,7 +197,8 @@ class LocalApplication:
                         'repository.index.resources':self.repository_index.resources,'repository.index.run':self.repository_index.run,
                         'repository.index.resume':self.repository_index.resume})
         try:
-            if operation in {'repository.list','repository.queue.list','repository.documents','repository.output.packages','repository.output.jobs'}:
+            if operation=='repository.queue.list':return self.repositories.jobs(payload)
+            if operation in {'repository.list','repository.documents','repository.output.packages','repository.output.jobs'}:
                 exact_keys(payload,set())
                 return methods[operation]()
             return methods[operation](payload)
@@ -598,7 +599,7 @@ class LocalApplication:
         if operation=='repository.cloud.register':return self.repository_operation(operation,payload)
         if operation.startswith('repository.output.') and operation in {'repository.output.import','repository.output.packages','repository.output.review','repository.output.queue','repository.output.jobs','repository.output.run','repository.output.retry'}:
             return self.repository_operation(operation,payload)
-        if operation in {'repository.list','repository.create','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.job.run','repository.job.retry'}:
+        if operation in {'repository.list','repository.create','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.preparation','repository.job.run','repository.job.retry'}:
             return self.repository_operation(operation,payload)
         if operation == "bootstrap":
             exact_keys(payload, set())

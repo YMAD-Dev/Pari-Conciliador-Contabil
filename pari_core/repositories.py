@@ -195,16 +195,49 @@ class RepositoryService:
         self.audit('repository.document.queued',job_id)
         return {'id':job_id,'state':'queued','already_queued':False}
 
-    def jobs(self):
+    def jobs(self, payload=None):
+        payload={} if payload is None else payload
+        self._keys(payload,set(),{'id'})
+        parameters=[self._text(payload['id'],128)] if 'id' in payload else []
         rows=self.db.execute('''SELECT j.id,j.repository_id,j.resource_id,j.source_instance_id,j.company_code,j.state,j.attempts,
             j.error_code,j.document_id,j.updated_at,j.lease_until,r.label AS repository_label FROM document_transfer_jobs j
-            JOIN document_repositories r ON r.id=j.repository_id ORDER BY j.created_at DESC,j.id LIMIT 100''')
+            JOIN document_repositories r ON r.id=j.repository_id'''+(' WHERE j.id=?' if parameters else '')+
+            ' ORDER BY j.created_at DESC,j.id LIMIT 100',parameters)
         return {'jobs':[dict(row) for row in rows]}
 
     def documents(self):
         return {'documents':[dict(r) for r in self.db.execute('''SELECT id,source_instance_id,company_code,sha256,size,identity_state,created_at,
             (SELECT COUNT(*) FROM staged_document_sources s WHERE s.document_id=d.id) AS source_count
             FROM staged_documents d ORDER BY created_at DESC,id LIMIT 100''')]}
+
+    def preparation(self, payload):
+        self._keys(payload, set(), {'source_instance_id','company_code','queue_offset','document_offset','page_size'})
+        size=payload.get('page_size',10)
+        offsets=[payload.get('queue_offset',0),payload.get('document_offset',0)]
+        if type(size) is not int or not 1<=size<=100 or any(type(v) is not int or not 0<=v<=10_000_000 for v in offsets):
+            raise ConnectorError(code='INVALID_REPOSITORY_REQUEST')
+        scoped='source_instance_id' in payload or 'company_code' in payload
+        parameters=[]
+        if scoped:
+            parameters=[self._text(payload.get('source_instance_id'),128),self._text(payload.get('company_code'),128)]
+        where=' WHERE source_instance_id=? AND company_code=?' if scoped else ''
+        counts={r['state']:r['amount'] for r in self.db.execute('SELECT state,COUNT(*) AS amount FROM document_transfer_jobs'+where+' GROUP BY state',parameters)}
+        total=sum(counts.values());succeeded=counts.get('succeeded',0);pending=total-succeeded
+        doc_total=self.db.execute('SELECT COUNT(*) FROM staged_documents'+where,parameters).fetchone()[0]
+        queue_offset=min(offsets[0],max(0,(pending-1)//size*size))
+        document_offset=min(offsets[1],max(0,(doc_total-1)//size*size))
+        job_scope=' AND j.source_instance_id=? AND j.company_code=?' if scoped else ''
+        jobs=[dict(r) for r in self.db.execute('''SELECT j.id,j.repository_id,j.resource_id,j.source_instance_id,j.company_code,j.state,j.attempts,
+            j.error_code,j.document_id,j.updated_at,j.lease_until,r.label AS repository_label FROM document_transfer_jobs j
+            JOIN document_repositories r ON r.id=j.repository_id WHERE j.state!='succeeded' '''+job_scope+
+            ' ORDER BY j.created_at DESC,j.id LIMIT ? OFFSET ?',[*parameters,size,queue_offset])]
+        doc_scope=' WHERE d.source_instance_id=? AND d.company_code=?' if scoped else ''
+        docs=[dict(r) for r in self.db.execute('''SELECT d.id,d.source_instance_id,d.company_code,d.size,d.identity_state,
+            (SELECT COUNT(*) FROM staged_document_sources s WHERE s.document_id=d.id) AS source_count,
+            (SELECT s.resource_id FROM staged_document_sources s WHERE s.document_id=d.id ORDER BY s.created_at,s.id LIMIT 1) AS name
+            FROM staged_documents d'''+doc_scope+' ORDER BY d.created_at DESC,d.id LIMIT ? OFFSET ?',[*parameters,size,document_offset])]
+        return {'summary':{'total':total,'pending':pending,'succeeded':succeeded,'attention':sum(counts.get(s,0) for s in ('failed','blocked','interrupted')),'documents':doc_total},
+                'jobs':jobs,'documents':docs,'queue_offset':queue_offset,'document_offset':document_offset,'page_size':size}
 
     def retry(self,payload):
         self._keys(payload,{'id'})

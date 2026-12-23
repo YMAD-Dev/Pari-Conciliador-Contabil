@@ -8,7 +8,7 @@ O conector desktop usa Microsoft Graph para OneDrive e SharePoint Online. Oferec
 2. Em **Autenticação**, adicione a plataforma **Aplicativos móveis e desktop** e o retorno `http://localhost/callback`. Habilite o cliente público conforme a política da organização.
 3. Em **Permissões de API**, escolha permissões **delegadas** do Microsoft Graph. OneDrive de entrada usa `Files.Read`; saída ou entrada/saída usam `Files.ReadWrite`. O conector SharePoint solicita `Sites.Selected`.
 4. Registre os IDs públicos do aplicativo e do diretório. O cliente desktop não utiliza segredo de aplicativo.
-5. No Pari, abra **Documentos → Adicionar Microsoft 365**, informe esses IDs, o serviço e a finalidade. Para SharePoint, informe o endereço do site, inclusive o site raiz quando aplicável.
+5. No Pari, abra **Integrações → Adicionar Microsoft 365**, informe esses IDs, o serviço e a finalidade. Para SharePoint, informe o endereço do site, inclusive o site raiz quando aplicável.
 6. Conclua a entrada no navegador e selecione a biblioteca e a pasta. A pasta confirmada limita as operações da conexão.
 
 Referências oficiais: [registro de aplicativo](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app), [redirecionamentos locais](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url) e [autenticação MSAL Node](https://learn.microsoft.com/en-us/entra/msal/javascript/node/acquire-token-requests).

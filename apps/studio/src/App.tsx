@@ -74,7 +74,7 @@ export default function App() {
         {page === 'overview' && <Dashboard {...props} navigate={navigate} />}
         {page === 'reconciliations' && <Suspense fallback={<p role="status">Abrindo automação…</p>}><WorkflowView {...props} onConfigure={navigate} /></Suspense>}
         {page === 'connectors' && <Connectors {...props} onOpenDocuments={()=>navigate('documents')} />}
-        {page === 'documents' && <Repositories {...props} />}
+        {page === 'documents' && <Repositories {...props} onConfigure={()=>navigate('connectors')} />}
         {page === 'fiscal' && <Fiscal {...props} />}
         {page === 'vault' && <Vault {...props} />}
         {page === 'settings' && <Settings key={snapshot.preferences.revision} {...props} />}

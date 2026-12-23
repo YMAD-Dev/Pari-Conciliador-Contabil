@@ -1,16 +1,18 @@
+import DocumentConnections from './DocumentConnections';
 import IntegrationLogo from './IntegrationLogo';
 import './integrations-layout.css';
 import SourceContext from './SourceContext';
 import { NiboMcpCard, NiboMcpSetup } from './NiboMcp';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Check, CircleDot, FlaskConical, PlugZap, Plus, Settings2, ShieldCheck, TestTubeDiagonal, Trash2, Upload, X } from 'lucide-react';
 import { Form, Button, Busy, Dialog, EmptyState, Notice } from './components';
-import { request, capabilityLabel, dateLabel, type ConnectorInstance, type Manifest, type PageProps } from './types';
+import { capabilityLabel, dateLabel, type ConnectorInstance, type Manifest, type PageProps } from './types';
 
 type InspectResult = { name: string; id: string; version: string; message: string; executable: boolean; capabilities: string[]; permissions: string[]; canceled?: boolean };
 
 export default function Connectors({ snapshot, run, busy, error, onOpenDocuments }: PageProps & {onOpenDocuments?:()=>void}) {
-  const [detailsId,setDetailsId]=useState('');
+  const [detailsId,setDetailsId]=useState('');const [documentCount,setDocumentCount]=useState(0);const [disabledOpen,setDisabledOpen]=useState(false);
+  const activeInstances=snapshot.instances.filter(i=>i.enabled);const disabledInstances=snapshot.instances.filter(i=>!i.enabled);
   const [tab, setTab] = useState<'installed' | 'catalog'>('installed');
   const [adding, setAdding] = useState<Manifest | null>(null);
   const [editing, setEditing] = useState<ConnectorInstance | null>(null);
@@ -19,10 +21,10 @@ export default function Connectors({ snapshot, run, busy, error, onOpenDocuments
   const [inspected, setInspected] = useState<InspectResult | null>(null);
   const [credentialSelection, setCredentialSelection] = useState<Record<string, string>>({});
 
-  return <><div className="page-heading"><div><h1>Integrações</h1><p>Escolha suas fontes e acompanhe cada conexão.</p></div><Button onClick={() => setTab('catalog')}><Plus size={17} />Adicionar conexão</Button></div>
-    <div className="tabs" role="tablist" aria-label="Área de integrações"><button role="tab" aria-selected={tab === 'installed'} aria-controls="connector-panel" id="installed-tab" onClick={() => setTab('installed')}>Minhas conexões<span>{snapshot.instances.length}</span></button><button role="tab" aria-selected={tab === 'catalog'} aria-controls="connector-panel" id="catalog-tab" onClick={() => setTab('catalog')}>Catálogo</button></div>
+  return <><div className="page-heading"><div><h1>Integrações</h1><p>Escolha suas fontes e acompanhe cada conexão.</p></div><div className="button-row">{disabledInstances.length>0&&<Button variant="quiet" onClick={()=>setDisabledOpen(true)}>Desabilitadas ({disabledInstances.length})</Button>}<Button onClick={() => setTab('catalog')}><Plus size={17} />Adicionar conexão</Button></div></div>
+    <div className="tabs" role="tablist" aria-label="Área de integrações"><button role="tab" aria-selected={tab === 'installed'} aria-controls="connector-panel" id="installed-tab" onClick={() => setTab('installed')}>Minhas conexões<span>{activeInstances.length+documentCount}</span></button><button role="tab" aria-selected={tab === 'catalog'} aria-controls="connector-panel" id="catalog-tab" onClick={() => setTab('catalog')}>Catálogo</button></div>
     <section id="connector-panel" role="tabpanel" aria-labelledby={tab === 'installed' ? 'installed-tab' : 'catalog-tab'}>
-      {tab === 'installed' && (snapshot.instances.length ? <div className="connector-list">{snapshot.instances.map(instance => {
+      {tab === 'installed' && (activeInstances.length ? <div className="connector-list">{activeInstances.map(instance => {
         if (instance.connector_id === 'nibo.finance') return <article className="panel connector-instance" key={instance.id}><h2>{instance.label} (API Financeira legada)</h2><p>Para conectar o escritorio por MCP, adicione Nibo Contador no catalogo. Esta configuracao anterior foi preservada.</p><Button variant="quiet" disabled={busy} onClick={() => setRemoving(instance)}>Remover conexao anterior</Button></article>;
         if (instance.connector_id === 'nibo.contador.mcp') return <NiboMcpCard key={instance.id} instance={instance} run={run} busy={busy} onRemove={() => setRemoving(instance)} />;
         const credentials = snapshot.credentials.filter(item => item.instance_id === instance.id && !item.revoked && item.purpose !== 'customer-eligibility-oauth');
@@ -39,7 +41,7 @@ export default function Connectors({ snapshot, run, busy, error, onOpenDocuments
           <div className="form-actions"><Button variant="secondary" onClick={()=>{setDetailsId('');setEditing(instance);}}>Configurar</Button><Button onClick={()=>setDetailsId('')}>Fechar detalhes</Button></div></Dialog>}
           <div className="connector-toolbar">{alterdata && <Button variant="secondary" disabled={busy || !instance.enabled} onClick={() => setSourceInstance({ id: instance.id, credentialId })}>Empresas e fontes</Button>}<Button variant="secondary" disabled={busy || !instance.enabled || ((nibo || alterdata) && !credentialId)} onClick={() => { const operation = alterdata ? 'alterdata.discover' : 'connector.test'; const payload = (nibo || alterdata) ? { id: instance.id, credential_id: credentialId } : { id: instance.id }; const message = alterdata ? 'Inventário local salvo. Vínculo por empresa aguarda elegibilidade.' : nibo ? 'Consulta de leitura ao Nibo aprovada.' : 'Teste demonstrativo aprovado. Nenhum serviço externo foi acessado.'; void run(operation, payload, message); }}><TestTubeDiagonal size={16} />{alterdata ? 'Descobrir tabelas' : 'Testar conexão'}</Button><Button variant="quiet" disabled={busy} onClick={() => setEditing(instance)}><Settings2 size={16} />Configurar</Button><label className="switch"><input type="checkbox" aria-label={`Habilitar ${instance.label}`} checked={instance.enabled} disabled={busy} onChange={event => { void run('connector.toggle', { id: instance.id, enabled: event.target.checked }, event.target.checked ? 'Instância habilitada.' : 'Instância desabilitada.'); }} /><span aria-hidden="true" /><small>{instance.enabled ? 'Habilitada' : 'Desabilitada'}</small></label><button className="icon-button remove-connection" aria-label={`Remover ${instance.label}`} disabled={busy} onClick={() => setRemoving(instance)}><Trash2 size={17} /></button></div>
         </article>;
-      })}</div> : <div className="panel"><EmptyState icon={<PlugZap size={29} />} title="Suas fontes começam aqui" actions={<Button onClick={() => setTab('catalog')}><Plus size={16} />Conhecer o catálogo</Button>}>Adicione uma conexão demonstrativa ou configure um conector experimental.</EmptyState></div>)}
+      })}</div> : documentCount?null:<div className="panel"><EmptyState icon={<PlugZap size={29} />} title="Suas fontes começam aqui" actions={<Button onClick={() => setTab('catalog')}><Plus size={16} />Conhecer o catálogo</Button>}>Adicione uma conexão demonstrativa ou configure um conector experimental.</EmptyState></div>)}
       {tab === 'catalog' && <><Notice>Conecte sua conta Nibo Contador pelo MCP oficial ou configure a descoberta local do Alterdata.</Notice><div className="catalog-list">{snapshot.catalog.map(manifest => {
         const mcp = manifest.id === 'nibo.contador.mcp';
         const nibo = manifest.id === 'nibo.finance';
@@ -47,7 +49,8 @@ export default function Connectors({ snapshot, run, busy, error, onOpenDocuments
         return <article className="panel catalog-item" key={manifest.id}><span className="connector-icon"><IntegrationLogo name={manifest.id}/></span><div className="catalog-description"><span className="pill blue"><FlaskConical size={13} />{mcp ? 'MCP oficial' : nibo ? 'Experimental' : alterdata ? 'Somente leitura' : 'Demonstração'}</span><h2>{manifest.name}</h2><p>{mcp ? 'Conecte sua conta do Nibo Contador pelo navegador para consultar clientes e descobrir as ferramentas do escritorio. Sem token manual ou identificador interno.' : nibo ? 'Teste uma consulta somente leitura com token armazenado no Cofre. A validação não importa nem altera agendamentos.' : alterdata ? 'Inventarie schemas, tabelas, views, colunas, chaves e índices da instalação autorizada. A associação por empresa é outra etapa.' : manifest.category === 'accounting' ? 'Conheça os contratos contábeis com exemplos sintéticos.' : 'Explore metadados de documentos virtuais, sem ler arquivos do computador.'}</p><div className="capability-list">{manifest.capabilities.map(capability => <span key={capability}>{capabilityLabel(capability)}</span>)}</div></div><div className="catalog-action"><span>v{manifest.version}</span><Button variant="secondary" disabled={busy} onClick={() => setAdding(manifest)}><Plus size={16} />Adicionar</Button></div></article>;
       })}</div><div className="private-package"><div><ShieldCheck size={21} /><span><strong>Tem um conector independente?</strong><small>Confira compatibilidade e permissões do manifesto. Nenhum código externo será instalado ou executado.</small></span></div><Button variant="secondary" disabled={busy} onClick={async () => { const result = await run<InspectResult>('manifest.inspect-file'); if (result && !result.canceled) setInspected(result); }}><Upload size={16} />Inspecionar manifesto</Button></div></>}
     </section>
-    {tab==='installed'&&<RepositoryConnections onOpen={onOpenDocuments}/>}
+    {tab==='installed'&&<DocumentConnections snapshot={snapshot} run={run} busy={busy} error={error} onOpen={onOpenDocuments} onCount={setDocumentCount}/>}
+    {disabledOpen&&<Dialog drawer title="Fontes desabilitadas" onClose={()=>setDisabledOpen(false)}>{disabledInstances.map(i=><div key={i.id}><h3>{i.label}</h3><div className="button-row"><Button disabled={busy} onClick={()=>void run('connector.toggle',{id:i.id,enabled:true},'Fonte reativada.')}>Reativar {i.label}</Button><Button variant="quiet" disabled={busy} onClick={()=>{setDisabledOpen(false);setRemoving(i);}}>Remover {i.label}</Button></div></div>)}</Dialog>}
     {sourceInstance && <SourceContext instanceId={sourceInstance.id} credentialId={sourceInstance.credentialId} run={run} busy={busy} error={error} onClose={() => setSourceInstance(null)} />}
     {adding?.id === 'nibo.contador.mcp' && <NiboMcpSetup snapshot={snapshot} run={run} busy={busy} error={error} onClose={() => { setAdding(null); setTab('installed'); }} />}
     {(adding || editing) && adding?.id !== 'nibo.contador.mcp' && <ConnectionForm manifest={adding ?? editing!.manifest} instance={editing} snapshot={snapshot} run={run} busy={busy} error={error} onClose={() => { setAdding(null); setEditing(null); if (adding) setTab('installed'); }} />}
@@ -136,11 +139,4 @@ function ConnectionForm({ manifest, instance, snapshot, run, busy, error, onClos
       <div className="form-actions"><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={busy || (nibo && !companyId.trim()) || (alterdata && (!host.trim() || !username.trim() || (!instance && !pendingInstanceId && !password)))}>{busy ? <Busy /> : alterdata ? 'Conectar e localizar bancos' : instance ? 'Salvar configuração' : 'Adicionar conexão'}</Button></div>
     </Form>
   </Dialog>;
-}
-
-function RepositoryConnections({onOpen}:{onOpen?:()=>void}){
- const [repos,setRepos]=useState<{id:string;label:string;provider?:string;enabled:boolean;access_mode?:string}[]>([]);const [selected,setSelected]=useState('');
- useEffect(()=>{let active=true;void request<{repositories:typeof repos}>('repository.list').then(v=>{if(active)setRepos(v.repositories);}).catch(()=>{});return()=>{active=false;};},[]);
- const item=repos.find(r=>r.id===selected);
- return <><div className="connector-list repository-connections">{repos.map(r=><article className="panel connector-instance" key={r.id}><IntegrationLogo name={r.label+' '+r.provider} kind="repository"/><h2>{r.label}</h2><p>{r.enabled?'Fonte configurada':'Fonte desabilitada'}</p><Button variant="secondary" onClick={()=>setSelected(r.id)}>Detalhes de {r.label}</Button></article>)}</div>{item&&<Dialog drawer title={item.label} onClose={()=>setSelected('')}><IntegrationLogo name={item.label+' '+item.provider} kind="repository" size={52}/><h3>Fonte de documentos</h3><p>{item.enabled?'Configura??o habilitada. A disponibilidade dos documentos ? conferida durante a consulta.':'Configura??o desabilitada.'}</p><p>Modo: {item.access_mode==='output'?'Sa?da':item.access_mode==='both'?'Entrada e sa?da':'Entrada'}</p>{onOpen&&<Button onClick={()=>{setSelected('');onOpen();}}>Abrir documentos</Button>}</Dialog>}</>;
 }

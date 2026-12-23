@@ -25,7 +25,7 @@ if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features
 const backendOperations = new Set(['setup.save', 'settings.save', 'demo.load', 'demo.clear', 'demo.validate',
   'fiscal.queue','fiscal.snapshot','fiscal.cursor.adopt',
   'source.companies', 'source.context', 'connector.install', 'connector.toggle', 'connector.configure', 'connector.remove', 'connector.test',
-  'repository.list','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.job.retry',
+  'repository.list','repository.browse','repository.document.queue','repository.queue.list','repository.documents','repository.preparation','repository.job.retry',
   'repository.output.packages','repository.output.review','repository.output.queue','repository.output.jobs','repository.output.retry',
   'repository.mapping.list','repository.mapping.save','repository.index.queue','repository.index.jobs','repository.index.resources','repository.index.resume']);
 let engine;
@@ -159,7 +159,7 @@ async function handle(operation, payload) {
   }
   if (operation === 'repository.queue.start') {
     if (!keysMatch(payload,['id'])) throw new Error('Selecione uma tarefa da fila.');
-    const { jobs } = await engine.request('repository.queue.list');
+    const { jobs } = await engine.request('repository.queue.list',{id:payload.id});
     if (!jobs.some(job => job.id === payload.id && job.state === 'queued')) throw new Error('A tarefa já foi iniciada ou precisa ser revisada.');
     return engine.startRepositoryJob(payload.id);
   }

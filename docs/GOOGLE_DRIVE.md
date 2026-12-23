@@ -2,7 +2,7 @@
 
 O Pari pode usar as pastas que o **Google Drive para computador** disponibiliza no Windows. A integração usa o acesso do usuário já conectado nesse aplicativo.
 
-1. No Pari, abra **Documentos → Adicionar pasta**.
+1. No Pari, abra **Integrações → Adicionar pasta**.
 2. Escolha **Google Drive para computador** em **Tipo de armazenamento**.
 3. Selecione **Entrada**, **Saída** ou **Entrada e saída** em **Uso da pasta**.
 4. Clique em **Escolher pasta no computador** e selecione a pasta desejada na unidade do Google Drive.
