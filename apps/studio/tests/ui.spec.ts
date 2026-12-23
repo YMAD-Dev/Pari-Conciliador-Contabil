@@ -482,7 +482,7 @@ for(const mode of ['parallel','sequential'] as const)test(`Fase 0 ${mode} mostra
   await expect(page.getByRole('group',{name:'Progresso das etapas'})).toContainText('33%');await expectAccessible(page);
   await expect(page.locator('.survey-queue')).toHaveCount(0);
   await expect(page.locator('.react-flow__node')).toHaveCount(4);
-  await expect(page.locator('.react-flow__edge')).toHaveCount(mode==='parallel'?0:3);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(3);
   const book=await page.locator('.react-flow__node[data-id="book"]').boundingBox();const google=await page.locator('.react-flow__node[data-id="google"]').boundingBox();
   if(mode==='parallel'){expect(Math.abs(book!.x-google!.x)).toBeLessThan(2);expect(google!.y).toBeGreaterThan(book!.y);}else expect(google!.x).toBeGreaterThan(book!.x);
   await page.screenshot({path:`test-results/source-balloons-${mode}.png`,fullPage:true});
@@ -511,6 +511,34 @@ for(const mode of ['parallel','sequential'] as const)test(`Fase 0 ${mode} mostra
   await report.getByRole('button',{name:'Concluídas',exact:true}).click();await expect(report.getByRole('row')).toHaveCount(2);await expect(report.getByRole('cell',{name:'Rede',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Fluxo',exact:true}).click();
   await page.setViewportSize({width:390,height:844});await expectAccessible(page);
+});
+
+test('fontes simultâneas têm ligações independentes e pontos móveis durante a atividade real',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.evaluate(()=>{
+    const r={id:'parallel-live',company_name:'Horizonte Serviços',state:'running',revision:1,request:{source_instance_id:'source',company_code:'42',years:[2025],process_version:2}};
+    const n=(id:string,kind:string,state:string)=>({id,kind,label:id,state,x:0,y:0,dependencies:id==='scope'?[]:['scope'],source_id:null,message:'Consultando fonte.',next_allowed:null,progress:{}});
+    (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes:[n('scope','scope','succeeded'),n('drive','repository','running'),n('rede','repository','running')],events:[],activities:[{node_id:'drive',phase:'running'},{node_id:'rede',phase:'between_units'}],survey:{version:2,mode:'parallel',complete:false,completed:0,total:2,percent:0,sources:[{id:'drive',complete:false},{id:'rede',complete:false}],phases:[]}};
+  });
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();
+  await expect(page.locator('.react-flow__edge')).toHaveCount(2);await expect(page.locator('.workflow-beam-pulse')).toHaveCount(2);
+  for(const edge of await page.locator('.react-flow__edge').all())expect(await edge.getAttribute('data-id')).toMatch(/^scope-/);
+  const dot=page.locator('.workflow-beam-dot').first();
+  const position=()=>dot.evaluate(el=>{const m=(el as SVGGraphicsElement).getCTM();return `${m?.e},${m?.f}`;});const initial=await position();await expect.poll(position).not.toBe(initial);
+  await expect(page.locator('.react-flow__node.is-active')).toHaveCount(2);await expectAccessible(page);await page.screenshot({path:'test-results/brand-parallel-live.png'});
+  await page.emulateMedia({reducedMotion:'reduce'});await expect(page.locator('.workflow-beam-pulse')).toHaveCount(0);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.evaluate(()=>{const w=window as unknown as {__workflowFixture:{selected:{state:string}}};w.__workflowFixture.selected.state='paused';w.__workflowFixture=structuredClone(w.__workflowFixture);});
+  await expect(page.locator('.workflow-beam-pulse')).toHaveCount(0);await expect(page.locator('.react-flow__edge')).toHaveCount(2);
+});
+
+test('paleta do mascote mantém superfícies e contraste nas sete telas',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  for(const name of ['Visão geral','Integrações','Documentos','Documentos fiscais','Cofre de credenciais','Configurações','Conciliações']){
+    await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name,exact:true}).click();
+    await expect(page.locator('body')).toHaveCSS('background-color','rgb(8, 20, 38)');
+    await expectAccessible(page);await page.screenshot({path:`test-results/brand-page-${name}.png`,fullPage:true});
+  }
 });
 
 test('nova automação exige decisão SEFAZ e envia modo de levantamento',async({page})=>{
@@ -573,7 +601,7 @@ test('recolhimento manual do menu prevalece sobre retorno pendente da rolagem',a
 
 test('formulários usam estrutura compartilhada com campos agrupados e rodapé responsivo',async({page})=>{
   await expect(page.locator('form')).toHaveClass(/pari-form/);
-  await expect(page.locator('.onboarding-form')).toHaveCSS('background-color','rgb(12, 12, 14)');
+  await expect(page.locator('.onboarding-form')).toHaveCSS('background-color','rgb(17, 36, 73)');
   await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
   await expect(page.locator('form')).toHaveClass(/pari-form/);
@@ -589,7 +617,7 @@ test('detalhes avançados do Alterdata mantêm fundo e textos legíveis',async({
   await page.getByRole('button',{name:'Integrações',exact:true}).click();await page.getByRole('tab',{name:/Cat/}).click();
   await page.getByRole('article').filter({hasText:'Alterdata PostgreSQL'}).getByRole('button',{name:'Adicionar',exact:true}).click();
   const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'Detalhes tecnicos'}).click();
-  await expect(dialog.locator('.connector-advanced')).toHaveCSS('background-color','rgb(20, 23, 29)');await expectAccessible(page);
+  await expect(dialog.locator('.connector-advanced')).toHaveCSS('background-color','rgb(12, 29, 56)');await expectAccessible(page);
   await page.screenshot({path:'test-results/alterdata-advanced-contrast.png',fullPage:true});
 });
 

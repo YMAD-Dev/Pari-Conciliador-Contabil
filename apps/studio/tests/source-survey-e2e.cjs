@@ -19,7 +19,7 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   // Synthetic directory reads finish in milliseconds: validate the persisted
   // dispatch and all visible cards rather than requiring a polling race win.
   await expect.poll(async()=>(await snapshot()).events.filter(e=>e.message==='Levantando esta fonte em simultâneo.').length,{timeout:30000}).toBe(5);
-  await expect(page.locator('.react-flow__node')).toHaveCount(6);
+  await expect(page.locator('.react-flow__node')).toHaveCount(6);await expect(page.locator('.react-flow__edge')).toHaveCount(5);
   await expect.poll(async()=>(await node('Arquivo de empresas'))?.discovery?.state,{timeout:90000}).toBe('choose');
   await expect.poll(async()=>(await node('Fonte vazia'))?.discovery?.state,{timeout:90000}).toBe('not_found');
   await expect.poll(async()=>(await node('Pasta identificável'))?.state,{timeout:90000}).toBe('succeeded');

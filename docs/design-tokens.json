@@ -1,0 +1,44 @@
+{
+  "name": "Pari Owl",
+  "source": "Owner-provided owl mascot reference; palette adapted visually, original artwork not redistributed",
+  "colors": {
+    "canvas": "#081426",
+    "surface": "#112449",
+    "raised": "#18335b",
+    "field": "#0c1d38",
+    "text": "#f6f6fa",
+    "muted": "#c3cde0",
+    "border": "#476287",
+    "primary": "#0061f2",
+    "primary-hover": "#0052ce",
+    "link": "#8cc4ff",
+    "focus": "#8cc4ff",
+    "success": "#59e2ca",
+    "success-bg": "#103d3b",
+    "warning": "#ffdb8b",
+    "warning-bg": "#42351c",
+    "danger": "#ffb7c5",
+    "danger-bg": "#482435"
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32
+  ],
+  "radius": {
+    "field": 8,
+    "panel": 12,
+    "navigation": 999
+  },
+  "font": {
+    "family": "Jakarta",
+    "body": 15,
+    "heading": 26,
+    "section": 18,
+    "label": 12
+  }
+}

@@ -2,7 +2,7 @@
 
 O canvas de Conciliacoes mantem o menu global, a selecao da execucao, acoes compactas, progresso e rodape. As etapas e seus estados sao informados pelos baloes; nao ha faixa superior de fases.
 
-Na Fase 0, o modo simultâneo mostra fontes empilhadas e independentes, sem arestas entre elas. O modo individual mantém balões em sequência horizontal; as ligações representam a ordem visual, sem mudar os contratos de execução ou dispensar erros. Estados, percentuais e animação continuam derivados dos checkpoints e da atividade do coordenador. O relatório tabular é uma escolha explícita de visualização e oferece filtros por situação e busca por fonte.
+Na Fase 0, o modo simultâneo mostra fontes empilhadas e independentes, com ramificacoes do inicio a cada fonte e sem cadeia entre fontes. O modo individual mantém balões em sequência horizontal; as ligações representam a ordem visual, sem mudar os contratos de execução ou dispensar erros. Estados, percentuais e animação continuam derivados dos checkpoints e da atividade do coordenador. O relatório tabular é uma escolha explícita de visualização e oferece filtros por situação e busca por fonte.
 
 Cards de Integrações usam as marcas fornecidas pelo responsável. Os detalhes abrem em um dialog lateral com comportamento modal nativo e devolução de foco. Fontes de documentos já configuradas são apresentadas separadamente, com a condição de configuração; essa condição não declara conectividade ou cobertura documental.
 

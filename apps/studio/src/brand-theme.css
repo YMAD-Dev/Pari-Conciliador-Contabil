@@ -1,0 +1,87 @@
+/* Shared Pari identity, adapted from the owner-provided owl mascot sheet. */
+:root{
+ --pari-canvas:#081426;--pari-surface:#112449;--pari-raised:#18335b;--pari-field:#0c1d38;
+ --pari-text:#f6f6fa;--pari-muted:#c3cde0;--pari-border:#476287;
+ --pari-primary:#0061f2;--pari-primary-hover:#0052ce;--pari-link:#8cc4ff;--pari-focus:#8cc4ff;
+ --pari-success:#59e2ca;--pari-success-bg:#103d3b;--pari-warning:#ffdb8b;--pari-warning-bg:#42351c;
+ --pari-danger:#ffb7c5;--pari-danger-bg:#482435;--pari-radius:12px;--pari-space:16px;
+ --form-bg:var(--pari-surface);--form-field:var(--pari-field);--form-border:var(--pari-border);--form-text:var(--pari-text);--form-muted:var(--pari-muted);
+ color-scheme:dark;
+}
+body{background:var(--pari-canvas);color:var(--pari-text)}
+#root :where(h1,h2,h3,h4,strong,label,legend,dd){color:var(--pari-text)}
+#root :where(p,small,dt,th,.muted,.version,.connector-result,.catalog-action,.chart-caption,.chart-labels,.privacy-footer,.table-footer,.plain-list,.summary-list dt,.switch){color:var(--pari-muted)}
+#root :where(a,.text-button,.muted-icon){color:var(--pari-link)}
+#root :where(.panel,.metrics,.balance-chart,.vault-banner,.onboarding-layout,.onboarding-form,.dialog,.workflow-inspector,.workflow-notification-panel){background:var(--pari-surface);color:var(--pari-text);border-color:var(--pari-border);border-radius:var(--pari-radius)}
+#root :where(.panel){padding:20px}
+#root :where(.connector-instance,.catalog-item){padding:16px}
+#root :where(.overview-columns,.connector-list,.catalog-list,.settings-layout){gap:var(--pari-space)}
+#root :where(.documents-panel){margin-bottom:24px}
+#root :where(.page-heading){margin-bottom:24px}
+#root :where(.page-heading h1){font-size:26px;letter-spacing:-.6px}
+#root :where(.panel-heading h2,.connector-identity h2,.catalog-description h2){font-size:15px}
+#root :where(.workspace-hero,.welcome-panel){background:var(--pari-surface);color:var(--pari-text);border:1px solid var(--pari-border)}
+#root :where(.choice,.folder-candidate,.connector-advanced,.discovery-context,.survey-folder-list,.workflow-notification-panel li button){background:var(--pari-field);color:var(--pari-text);border-color:var(--pari-border);border-radius:8px}
+#root :where(.choice.selected,.dialog label:has(input[type=radio]:checked)){background:var(--pari-raised);border-color:var(--pari-link);box-shadow:0 0 0 1px var(--pari-link)}
+#root :where(input:not([type=checkbox],[type=radio]),select,textarea){background:var(--pari-field);color:var(--pari-text);border-color:var(--pari-border);border-radius:8px}
+#root :where(input,textarea)::placeholder{color:var(--pari-muted);opacity:1}
+#root :where(input[type=checkbox],input[type=radio]){accent-color:var(--pari-primary)}
+#root :where(.button){border-radius:8px}
+#root :where(.button.primary,.nav-item.active,.stepper li.active>span){background:var(--pari-primary);border-color:var(--pari-primary);color:var(--pari-text)}
+#root :where(.button.primary:hover){background:var(--pari-primary-hover);border-color:var(--pari-primary-hover)}
+#root :where(.button.secondary,.button.quiet,.icon-button,.source-report button,.workflow-notification-button){background:var(--pari-field);color:var(--pari-text);border-color:var(--pari-border)}
+#root :where(.button.secondary:hover,.button.quiet:hover,.icon-button:hover,.source-report button:hover){background:var(--pari-raised);color:var(--pari-text)}
+#root :where(.button.danger){background:var(--pari-danger-bg);border-color:var(--pari-danger);color:var(--pari-danger)}
+#root :where(button,input,select,textarea,a):focus-visible{outline:2px solid var(--pari-focus);outline-offset:3px}
+#root :where(.tabs,.connector-toolbar,.dialog-heading,.form-actions,fieldset,.table-footer,.metrics>div+div){border-color:var(--pari-border)}
+#root :where(.tabs [role=tab]){color:var(--pari-muted)}
+#root :where(.tabs [aria-selected=true]){color:var(--pari-link);border-color:var(--pari-link)}
+#root :where(.pill,.status.ready,.company-avatar,.metric-icon.blue,.metric-icon.indigo,.empty-icon,.connector-icon,.credential-icon,.storage-icon,.vault-illustration,.tabs [role=tab]>span,.panel-heading>.count,.capability-list>span,.workspace-avatar,.header-avatar){background:var(--pari-raised);color:var(--pari-link)}
+#root :where(.status.neutral,.workflow-run-status){background:var(--pari-field);color:var(--pari-muted);border-color:var(--pari-border)}
+#root :where(.status.success,.metric-icon.green,.checklist li.complete>span,.stepper li.done>span){background:var(--pari-success-bg);color:var(--pari-success);border-color:var(--pari-success)}
+#root .positive{color:var(--pari-success)!important}
+#root :where(.notice){background:var(--pari-field);border-color:var(--pari-border);color:var(--pari-muted)}
+#root :where(.notice svg,.privacy-footer svg,.chart-caption svg,.transaction-description svg){color:var(--pari-link)}
+#root :where(.notice.warning){background:var(--pari-warning-bg);color:var(--pari-warning);border-color:var(--pari-warning)}
+#root :where(.notice.success){background:var(--pari-success-bg);color:var(--pari-success);border-color:var(--pari-success)}
+#root :where(.notice strong,.notice.warning svg,.notice.success svg){color:inherit}
+#root :where(.field-error,.feedback.error){background:var(--pari-danger-bg);color:var(--pari-danger);border-color:var(--pari-danger)}
+#root :where(.feedback){background:var(--pari-raised);color:var(--pari-text);border:1px solid var(--pari-border)}
+#root :where(.feedback.success>svg){color:var(--pari-success)}
+#root :where(.feedback.error>svg){color:var(--pari-danger)}
+#root :where(table,th,td,.source-report th,.source-report td){background:transparent;color:var(--pari-muted);border-color:var(--pari-border)}
+#root :where(td strong,.summary-list dd,.discovery-context dd,.choice strong){color:var(--pari-text)}
+#root :where(.search-field,.checklist li>span,.stepper li>span){background:var(--pari-field);border-color:var(--pari-border);color:var(--pari-muted)}
+#root :where(.stepper li.active){color:var(--pari-link)}
+#root :where(.stepper li.active>span){color:var(--pari-text)}
+#root :where(.brand-symbol){background:var(--pari-primary);color:var(--pari-text)}
+#root :where(.live-dot,.pipeline-live.active){background:var(--pari-success)}
+#root :where(.chart-grid){stroke:var(--pari-border)}
+#root :where(.chart-line){stroke:var(--pari-link)}
+#root :where(.chart-area){fill:var(--pari-raised)}
+#root :where(.navigation-capsule){background:var(--pari-field);border-color:var(--pari-border);color:var(--pari-text)}
+#root :where(.navigation-destination[aria-current=page]){background:var(--pari-primary);color:var(--pari-text)}
+#root :where(.navigation-destination:hover,.navigation-toggle:hover){background:var(--pari-raised);color:var(--pari-text)}
+#root :where(.workflow-page,.workflow-stage,.source-report,.workflow-list,.workflow-canvas,.react-flow){background:var(--pari-canvas);color:var(--pari-text)}
+#root :where(.workflow-dock,.workflow-status-bar,.workflow-progress-panel){background:var(--pari-field);color:var(--pari-text);border-color:var(--pari-border)}
+#root :where(.pari-flow-node,.workflow-list-step,.workflow-notification-panel li button){background:var(--pari-surface);border-color:var(--pari-border);color:var(--pari-text)}
+#root :where(.flow-node-kind,.flow-node-content small,.workflow-list-step small){color:var(--pari-muted)}
+#root :where(.flow-node-content strong){color:var(--pari-text)}
+#root :where(.workflow-view-switch button){background:var(--pari-field);border-color:var(--pari-border);color:var(--pari-text)}
+#root :where(.workflow-view-switch button[aria-pressed=true]){background:var(--pari-primary);border-color:var(--pari-link);color:var(--pari-text)}
+#root :where(.react-flow__controls button){background:var(--pari-raised);border-color:var(--pari-border);fill:var(--pari-text)}
+#root :where(.react-flow__edge-path){stroke:var(--pari-link);stroke-width:2;stroke-dasharray:1 8;stroke-linecap:round}
+#root :where(.workflow-beam-dot){fill:var(--pari-link);filter:drop-shadow(0 0 5px var(--pari-primary))}
+#root :where(.workflow-progress-segments .done){background:var(--pari-success)}
+#root :where(.workflow-progress-segments .active){background:var(--pari-link)}
+#root :where(.pari-flow-node.is-active){border-color:var(--pari-link)}
+#root :where(.pari-flow-node.is-error){border-color:var(--pari-danger)}
+#root :where(.pari-flow-node.is-warning){border-color:var(--pari-warning)}
+#root :where(.workflow-notification-announcement:not(:empty)){background:var(--pari-raised);color:var(--pari-warning);border-color:var(--pari-warning)}
+#root :where(.workflow-notification-count){background:var(--pari-warning);color:var(--pari-canvas)}
+#root :where(.workflow-notification-panel small){color:var(--pari-warning)}
+#root :where(.workflow-status-message p){color:var(--pari-text)}
+#root :where(.onboarding-footer,.workflow-inspector-heading>span){color:var(--pari-muted)}
+#root :where(summary){color:var(--pari-link)}
+#root :where(em,time,.detail-balances span){color:var(--pari-muted)}
+@media(max-width:700px){#root :where(.panel){padding:16px}#root :where(.page-heading h1){font-size:23px}}
