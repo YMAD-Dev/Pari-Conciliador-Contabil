@@ -9,3 +9,5 @@ Cards de Integrações usam as marcas fornecidas pelo responsável. Os detalhes 
 As dez imagens em `src/assets/integrations` foram normalizadas em WebP de 256 × 256 pixels, com proporção preservada e fundo branco. A proveniência lista os nomes originais, sem caminhos privados. Marcas e logos permanecem pertencentes aos respectivos titulares. Não há novas bibliotecas de imagem ou execução de arquivos de origem em tempo de uso.
 
 As confirmações ficam no sino da app bar, ao lado de Fluxo. O contador representa pendências reais da execução selecionada; abrir uma notificação preserva a empresa e a fonte da solicitação. Uma nova solicitação gera aviso visual e anúncio acessível no aplicativo, sem repetir a cada consulta. O painel fecha com Escape ou clique externo e não altera nenhuma decisão até a confirmação explícita. Não requer permissões de notificação do sistema operacional.
+
+Os cards do fluxo usam nomes curtos dos provedores, como One Drive, SharePoint e Google Drive. O nome completo da conexao continua no tooltip, no nome acessivel do no e nos detalhes, preservando a identificacao de cada fonte.
