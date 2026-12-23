@@ -12,8 +12,8 @@ const localAppData = path.join(os.tmpdir(), `pari-e2e-${process.pid}`);
 
 async function launch() {
   const systemRoot = process.env.SystemRoot || 'C:\\Windows';
-  return electron.launch({ executablePath: executable, args: ['--hidden'], env: {
-    ...process.env, LOCALAPPDATA: localAppData, PATH: `${systemRoot};${path.join(systemRoot, 'System32')}`,
+  return electron.launch({ executablePath: executable, env: {
+    ...process.env, LOCALAPPDATA: localAppData, PARI_TEST_HIDDEN: '1', PATH: `${systemRoot};${path.join(systemRoot, 'System32')}`,
   } });
 }
 

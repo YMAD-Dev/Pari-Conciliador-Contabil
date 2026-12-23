@@ -318,7 +318,7 @@ app.whenReady().then(async () => {
     callback({ cancel: !['file:', 'data:', 'devtools:'].includes(new URL(details.url).protocol) });
   });
   mainWindow = new BrowserWindow({ title: 'Pari', width: 1440, height: 960, minWidth: 375, minHeight: 600,
-    backgroundColor: '#F4F6F9', show: !process.argv.includes('--hidden'), autoHideMenuBar: true,
+    backgroundColor: '#F4F6F9', show: process.env.PARI_TEST_HIDDEN !== '1', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false,
       sandbox: true, webSecurity: true, spellcheck: false, session: isolatedSession } });
   mainWindow.on('close',()=>{quitting=true;});

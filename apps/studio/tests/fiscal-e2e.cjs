@@ -13,7 +13,7 @@ const core=path.resolve(__dirname,'../../..');const release=path.resolve(process
       const result=spawnSync('python',[path.join(core,'tests',script),...args],{cwd:core,encoding:'utf8',windowsHide:true,env:{...process.env,PYTHONPATH:core,PYTHONIOENCODING:'utf-8'}});assert.equal(result.status,0,'Falha ao preparar fixture sintética.');
     }
     const systemRoot=process.env.SystemRoot||'C:\\Windows';
-    app=await electron.launch({executablePath:path.join(release,'Pari-win32-x64/Pari.exe'),args:['--hidden'],env:{...process.env,LOCALAPPDATA:local,PATH:systemRoot+';'+path.join(systemRoot,'System32')}});
+    app=await electron.launch({executablePath:path.join(release,'Pari-win32-x64/Pari.exe'),env:{...process.env,LOCALAPPDATA:local,PARI_TEST_HIDDEN:'1',PATH:systemRoot+';'+path.join(systemRoot,'System32')}});
     const page=await app.firstWindow();
     await page.getByRole('button',{name:'Documentos fiscais',exact:true}).click();
     await page.getByLabel('Empresa da consulta fiscal').selectOption('42');

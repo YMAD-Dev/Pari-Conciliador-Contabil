@@ -20,8 +20,8 @@ const core = path.resolve(__dirname, '../../..');
     const fixture = spawnSync('python', [path.join(core, 'tests/seed_repository_e2e.py'), path.join(local, 'Pari/Studio/Database'),path.join(scratch,'packages')], { cwd: core, windowsHide: true, encoding: 'utf8', env: { ...process.env, PYTHONPATH: core, PYTHONIOENCODING: 'utf-8' } });
     assert.equal(fixture.status, 0, 'Não foi possível preparar a base sintética isolada.');
     const systemRoot = process.env.SystemRoot || 'C:\\Windows';
-    const nativeEnv={...process.env,LOCALAPPDATA:local,PATH:`${systemRoot};${path.join(systemRoot,'System32')}`};delete nativeEnv.ELECTRON_RUN_AS_NODE;delete nativeEnv.NODE_OPTIONS;
-    app = await electron.launch({ executablePath: path.join(release, 'Pari-win32-x64/Pari.exe'), args: ['--hidden'],
+    const nativeEnv={...process.env,LOCALAPPDATA:local,PARI_TEST_HIDDEN:'1',PATH:`${systemRoot};${path.join(systemRoot,'System32')}`};delete nativeEnv.ELECTRON_RUN_AS_NODE;delete nativeEnv.NODE_OPTIONS;
+    app = await electron.launch({ executablePath: path.join(release, 'Pari-win32-x64/Pari.exe'),
       env: nativeEnv });
     const page = await app.firstWindow();
     await page.getByRole('button', { name: 'Documentos', exact: true }).click();
