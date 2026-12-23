@@ -25,6 +25,7 @@ from .packages import PackageError
 from .fiscal import FiscalService
 from .reconciliation_service import ReconciliationService
 from .workflow import WorkflowService
+from .ai_bridge import AiBridge
 
 
 class AppError(ValueError):
@@ -161,6 +162,7 @@ class LocalApplication:
         self.fiscal = FiscalService(self.db,self.directory.parent,company=self.fiscal_company,audit=self.audit,transport=host_transport)
         self.engine = ReconciliationService(self.db,self.directory.parent,company=self.fiscal_company,audit=self.audit)
         self.workflow = WorkflowService(self)
+        self.ai_bridge = AiBridge(self)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
@@ -556,6 +558,13 @@ class LocalApplication:
         return self.bootstrap()
 
     def dispatch(self, operation: str, payload: dict) -> dict:
+        if operation.startswith('ai.'):
+            if operation != 'ai.prepare':
+                raise AppError('Operação do assistente indisponível.')
+            try:
+                return self.ai_bridge.prepare(payload)
+            except (ValueError, ConnectorError, SourceContextError, TypeError, KeyError):
+                raise AppError('Confira a empresa, a fonte habilitada e os exercícios da proposta.') from None
         if operation=='source.accounting.read':
             try:
                 from .accounting_source import read_page
