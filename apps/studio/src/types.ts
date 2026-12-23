@@ -19,7 +19,8 @@ export interface Snapshot {
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 export type Run = <T = Record<string, unknown>>(operation: string, payload?: Record<string, unknown>, message?: string) => Promise<T | null>;
 export interface PageProps { snapshot: Snapshot; run: Run; busy: boolean; error: string }
-declare global { interface Window { pari?: { invoke<T>(operation: string, payload?: Record<string, unknown>): Promise<ApiResult<T>> } } }
+declare global { interface Window { pari?: { invoke<T>(operation: string, payload?: Record<string, unknown>): Promise<ApiResult<T>>; watchAssistant?(id:string,callback:(value:AssistantActivityEvent)=>void):()=>void } } }
+export type AssistantActivityEvent={session_id:string;sequence:number;activity:{id:string;state:string;revision:number;nodes:{label:string;state:string}[];events:{sequence:number;state:string}[]}};
 
 export async function request<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
   if (!window.pari) throw new Error('Abra o Pari pelo aplicativo desktop para usar a configuração e o cofre local.');

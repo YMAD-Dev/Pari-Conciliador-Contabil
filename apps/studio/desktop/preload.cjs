@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const allowed = new Set([
+  'ai.session.create','ai.snapshot','ai.message','ai.approve','ai.cancel','ai.interpret.cancel',
+  'ai.provider.status','ai.provider.configure','ai.mcp.config',
   'workflow.upgrade','workflow.create','workflow.snapshot','workflow.action','workflow.layout','workflow.folder.decide','workflow.folder.map',
   'engine.snapshot','engine.input.select','engine.report.export',
   'fiscal.status','fiscal.certificate.select','fiscal.certificate.revoke','fiscal.snapshot','fiscal.queue','fiscal.start','fiscal.document.export','fiscal.cursor.adopt',
@@ -22,6 +24,13 @@ const allowed = new Set([
 ]);
 
 contextBridge.exposeInMainWorld('pari', Object.freeze({
+  watchAssistant: (id, callback) => {
+    if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id)||typeof callback!=='function')return ()=>{};
+    const listener=(_event,value)=>{if(value&&value.session_id===id)callback(value);};
+    ipcRenderer.on('pari:assistant-activity',listener);
+    void ipcRenderer.invoke('pari:request',{operation:'ai.activity.subscribe',payload:{id}}).catch(()=>{});
+    return ()=>{ipcRenderer.removeListener('pari:assistant-activity',listener);void ipcRenderer.invoke('pari:request',{operation:'ai.activity.unsubscribe',payload:{id}}).catch(()=>{});};
+  },
   invoke: async (operation, payload = {}) => {
     if (!allowed.has(operation)) return { ok: false, error: 'Esta operação não está disponível na interface.' };
     return ipcRenderer.invoke('pari:request', { operation, payload });

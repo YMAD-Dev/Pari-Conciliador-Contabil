@@ -83,7 +83,7 @@ class NativeVault {
   }
 
   async storeUnlocked({label,value,instance_id,purpose}) {
-    if (!['generic', 'customer-eligibility-oauth','microsoft365-cache','microsoft365-transfer','fiscal-certificate-password'].includes(purpose)) throw new Error('Finalidade da credencial invalida.');
+    if (!['generic', 'customer-eligibility-oauth','microsoft365-cache','microsoft365-transfer','fiscal-certificate-password','ai-provider'].includes(purpose)) throw new Error('Finalidade da credencial invalida.');
     if (!(await this.available())) throw new Error('O cofre seguro do sistema não está disponível. Nenhum segredo foi salvo.');
     if (typeof value !== 'string' || !value || value.length > (purpose.startsWith('microsoft365-') ? 128000 : 16000)) throw new Error('A credencial excede o limite do Cofre.');
     if (typeof label !== 'string' || !label.trim() || label.length > 80 || /[\x00-\x1f]/.test(label)) throw new Error('Preencha um nome válido para a credencial.');

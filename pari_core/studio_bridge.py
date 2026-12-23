@@ -114,11 +114,16 @@ def main():
     parser.add_argument('--engine-job',help='Executar uma conciliação sobre evidências disponíveis.')
     parser.add_argument('--workflow-job',help='Executar uma unidade retomável da automação.')
     parser.add_argument('--fiscal-reprocess',action='store_true',help='Reprocessar apenas a resposta privada já vinculada à tarefa.')
+    parser.add_argument('--mcp', action='store_true', help='Servidor MCP local de propostas e acompanhamento.')
     args = parser.parse_args()
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     application = LocalApplication(args.data_dir, host_transport=StdioAuthorizedJsonTransport(concurrent=bool(args.workflow_job)))
     try:
+        if args.mcp:
+            from .mcp_server import serve
+            serve(application)
+            return
         if args.workflow_job:
             try:
                 from .worker_limits import bound_accounting_worker

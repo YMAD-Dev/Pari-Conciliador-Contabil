@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowRight, CircleAlert, CircleCheck, Database, FolderOpen, House, KeyRound, LoaderCircle, PlugZap, Settings2, Workflow, X } from 'lucide-react';
+import { ArrowRight, CircleAlert, CircleCheck, Database, FolderOpen, House, KeyRound, LoaderCircle, MessageSquare, PlugZap, Settings2, Workflow, X } from 'lucide-react';
+import Assistant from './Assistant';
 import Dashboard from './Dashboard';
 import Connectors from './Connectors';
 import Vault from './Vault';
@@ -12,13 +13,14 @@ import { Button } from './components';
 import NavigationMenu from './NavigationMenu';
 import { request, type Snapshot } from './types';
 
-type Page = 'overview' | 'reconciliations' | 'connectors' | 'documents' | 'fiscal' | 'vault' | 'settings';
+type Page = 'overview' | 'reconciliations' | 'connectors' | 'documents' | 'fiscal' | 'vault' | 'settings' | 'assistant';
 const navigation = [{ id: 'overview', label: 'Visão geral', icon: House }, { id: 'reconciliations', label: 'Conciliações', icon: Workflow },
-  { id: 'connectors', label: 'Integrações', icon: PlugZap }, { id: 'documents', label: 'Documentos', icon: FolderOpen }, { id: 'fiscal', label: 'Documentos fiscais', icon: Database }, { id: 'vault', label: 'Cofre de credenciais', icon: KeyRound }, { id: 'settings', label: 'Configurações', icon: Settings2 }] as const;
+  { id: 'assistant', label: 'Assistente', icon: MessageSquare }, { id: 'connectors', label: 'Integrações', icon: PlugZap }, { id: 'documents', label: 'Documentos', icon: FolderOpen }, { id: 'fiscal', label: 'Documentos fiscais', icon: Database }, { id: 'vault', label: 'Cofre de credenciais', icon: KeyRound }, { id: 'settings', label: 'Configurações', icon: Settings2 }] as const;
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [page, setPage] = useState<Page>('overview');
+  const [workflowId,setWorkflowId]=useState('');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,6 +59,7 @@ export default function App() {
   }
 
   function navigate(next: Page) {
+    setWorkflowId('');
     setPage(next); setError(''); setToast('');
     window.scrollTo({top:0,behavior:'instant'});
     content.current?.focus({ preventScroll: true });
@@ -72,7 +75,8 @@ export default function App() {
     <div className="main-column">
       <main ref={content} id="conteudo" className="workspace-content" tabIndex={-1} aria-busy={busy}>
         {page === 'overview' && <Dashboard {...props} navigate={navigate} />}
-        {page === 'reconciliations' && <Suspense fallback={<p role="status">Abrindo automação…</p>}><WorkflowView {...props} onConfigure={navigate} /></Suspense>}
+        {page === 'assistant' && <Assistant onOpenWorkflow={id=>{navigate('reconciliations');setWorkflowId(id);}} />}
+        {page === 'reconciliations' && <Suspense fallback={<p role="status">Abrindo automação…</p>}><WorkflowView {...props} initialRunId={workflowId} onConfigure={navigate} /></Suspense>}
         {page === 'connectors' && <Connectors {...props} onOpenDocuments={()=>navigate('documents')} />}
         {page === 'documents' && <Repositories {...props} onConfigure={()=>navigate('connectors')} />}
         {page === 'fiscal' && <Fiscal {...props} />}

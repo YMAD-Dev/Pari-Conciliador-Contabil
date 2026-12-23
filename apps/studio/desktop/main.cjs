@@ -11,6 +11,7 @@ const { Microsoft365Repositories } = require('./microsoft365-repositories.cjs');
 const { FiscalHost } = require('./fiscal.cjs');
 const { importEvidence, exportReport } = require('./accounting.cjs');
 const {NiboWorkflow}=require('./nibo-workflow.cjs');
+const {AiProvider}=require('./ai-provider.cjs');
 
 app.setName('Pari');
 const developmentArgument = name => !app.isPackaged ? process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) : undefined;
@@ -36,6 +37,28 @@ let eligibilityHost;
 let microsoft365;
 let fiscal;
 let niboWorkflow;
+let aiProvider;
+let assistantActivity;
+function stopAssistantActivity(){if(assistantActivity)clearInterval(assistantActivity.timer);assistantActivity=null;}
+async function watchAssistantActivity(id){
+  if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Sessão inválida.');
+  await engine.request('ai.snapshot',{id});stopAssistantActivity();
+  const subscription={id,sequence:0,state:'',loading:false,timer:null};assistantActivity=subscription;
+  const publish=async()=>{
+    if(subscription.loading||assistantActivity!==subscription||!mainWindow||mainWindow.isDestroyed())return;
+    subscription.loading=true;
+    try{
+      const view=await engine.request('ai.snapshot',{id});if(assistantActivity!==subscription)return;
+      const activity=view.activity;if(!activity)return;
+      const events=activity.events.filter(e=>e.sequence>subscription.sequence);
+      if(events.length||activity.state!==subscription.state){
+        subscription.sequence=Math.max(subscription.sequence,...events.map(e=>e.sequence));subscription.state=activity.state;
+        mainWindow.webContents.send('pari:assistant-activity',{session_id:id,activity:{...activity,events},sequence:subscription.sequence});
+      }
+    }catch{}finally{subscription.loading=false;}
+  };
+  subscription.timer=setInterval(publish,1000);subscription.timer.unref();void publish();return {subscribed:true};
+}
 let quitting = false;
 let queue = Promise.resolve();
 
@@ -53,6 +76,16 @@ async function readSelectedJson() {
 }
 
 async function handle(operation, payload) {
+  if(operation==='ai.activity.subscribe'&&keysMatch(payload,['id']))return watchAssistantActivity(payload.id);
+  if(operation==='ai.activity.unsubscribe'&&keysMatch(payload,['id'])){if(assistantActivity?.id===payload.id)stopAssistantActivity();return {unsubscribed:true};}
+  if(operation==='ai.provider.status'&&keysMatch(payload,[]))return aiProvider.status();
+  if(operation==='ai.provider.configure')return aiProvider.configure(payload);
+  if(operation==='ai.message')return aiProvider.send(payload);
+  if(operation==='ai.interpret.cancel')return aiProvider.cancel(payload);
+  if(['ai.session.create','ai.snapshot','ai.approve','ai.cancel'].includes(operation))return engine.request(operation,payload);
+  if(operation==='ai.mcp.config'&&keysMatch(payload,[]))return app.isPackaged?
+    {command:path.join(process.resourcesPath,'engine','pari-engine.exe'),args:['--data-dir',path.join(dataDirectory,'Database'),'--mcp']}:
+    {command:developmentArgument('engine-python')||'python',args:['-m','pari_core.studio_bridge','--data-dir',path.join(dataDirectory,'Database'),'--mcp']};
   if(['workflow.upgrade','workflow.create','workflow.snapshot','workflow.action','workflow.layout','workflow.folder.decide','workflow.folder.map'].includes(operation))return engine.request(operation,payload);
   if(operation==='engine.snapshot')return engine.request(operation,payload);
   if(operation==='engine.input.select' && keysMatch(payload,['source_instance_id','company_code']))return importEvidence({engine,directory:dataDirectory,dialog,window:mainWindow,scope:payload});
@@ -308,6 +341,7 @@ app.whenReady().then(async () => {
     },
   });
   eligibilityHost = new EligibilityHost({ directory: path.join(dataDirectory, 'PrivateProviders'), vault, engine });
+  aiProvider = new AiProvider({directory:dataDirectory,vault,engine});
   const entry = path.join(__dirname, '../dist/index.html');
   niboWorkflow=new NiboWorkflow({nibo:niboMcp,vault,engine,directory:dataDirectory});
   const allowedUrl = pathToFileURL(entry).href;
@@ -329,13 +363,15 @@ app.whenReady().then(async () => {
   ipcMain.handle('pari:request', (event, request) => {
     if (event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame || event.senderFrame.url !== allowedUrl) return { ok: false, error: 'Origem não autorizada.' };
     if (!keysMatch(request, ['operation', 'payload']) || typeof request.operation !== 'string' || JSON.stringify(request).length > 256 * 1024) return { ok: false, error: 'Solicitação inválida ou muito grande.' };
-    const task = queue.then(async () => {
+    const execute = async () => {
       try { return { ok: true, data: await handle(request.operation, request.payload) }; }
       catch (error) {
         const safe = typeof error.message === 'string' && !/path|ENOENT|EPERM|JSON|Unexpected|Error:|SyntaxError/i.test(error.message);
         return { ok: false, error: safe ? error.message : 'Não foi possível concluir a operação. Confira o arquivo, os dados e as permissões.' };
       }
-    });
+    };
+    if(['ai.message','ai.interpret.cancel'].includes(request.operation))return execute();
+    const task = queue.then(execute);
     queue = task.catch(() => {});
     return task;
   });
@@ -354,4 +390,4 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { quitting=true; microsoft365?.close(); engine?.close(); });
+app.on('before-quit', () => { quitting=true; stopAssistantActivity(); aiProvider?.close(); microsoft365?.close(); engine?.close(); });

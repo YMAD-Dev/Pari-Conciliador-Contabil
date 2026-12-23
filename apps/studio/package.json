@@ -13,12 +13,13 @@
     "start": "electron .",
     "test:desktop": "playwright test",
     "test:e2e": "node tests/e2e.cjs",
-    "test:host": "node --test tests/nibo-transport.test.cjs tests/nibo-mcp.test.cjs tests/nibo-workflow.test.cjs tests/eligibility.test.cjs tests/vault-maintenance.test.cjs tests/repository-preload.test.cjs tests/microsoft365-auth.test.cjs tests/microsoft365-repositories.test.cjs tests/fiscal.test.cjs tests/accounting.test.cjs",
+    "test:host": "node --test tests/nibo-transport.test.cjs tests/nibo-mcp.test.cjs tests/nibo-workflow.test.cjs tests/eligibility.test.cjs tests/vault-maintenance.test.cjs tests/repository-preload.test.cjs tests/microsoft365-auth.test.cjs tests/microsoft365-repositories.test.cjs tests/fiscal.test.cjs tests/accounting.test.cjs tests/ai-provider.test.cjs",
     "test:repositories": "node tests/repositories-e2e.cjs",
     "package:desktop": "npm run build && node tools/package-desktop.mjs",
     "test:fiscal": "node tests/fiscal-e2e.cjs",
     "test:engine": "node tests/engine-e2e.cjs",
-    "test:discovery": "node tests/folder-discovery-e2e.cjs"
+    "test:discovery": "node tests/folder-discovery-e2e.cjs",
+    "test:assistant": "node tests/assistant-e2e.cjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

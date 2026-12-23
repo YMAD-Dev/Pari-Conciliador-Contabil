@@ -21,10 +21,12 @@ O fluxo central é uma [conciliação por solicitação única](CONCILIACAO_UNIF
 
 Core alvo inclui engine, validação financeira, documentos/fiscal, workflow visual, AI Bridge, MCP, notificações, configuração/cofre, auditoria, analytics, exportação, ciclo de vida de conectores, UI e atualização. Cada módulo deve continuar substituível por contratos genéricos. Novas ideias não ultrapassam predecessores.
 
-A Sprint 07 foi iniciada pelo [contrato de propostas do AI Bridge](AI_BRIDGE.md):
-resolução de empresa no cadastro local e preparação de um `ReconciliationRequest`
-sem executar o fluxo. Chat, sessões, interpretação por modelo e ferramentas MCP
-continuam pendentes nessa primeira etapa.
+A Sprint 07 implementa o [Assistente e AI Bridge](AI_BRIDGE.md): conversas locais,
+pedidos com esclarecimentos, propostas aprováveis e o mesmo workflow. Inclui
+interpretação local de comandos, configuração opcional da OpenAI no host,
+atividade pública incremental, cancelamento e servidor MCP stdio de propostas e
+acompanhamento com escopo por conexão. O modelo externo depende da chave/modelo
+da instalação; testes de transporte sintéticos não homologam uma conta API real.
 
 Implementação da Sprint 03: o Studio permite configurar pastas locais/de rede e Google Drive para computador, além de OneDrive/SharePoint pela API, com autenticação própria e pastas delimitadas. Inclui navegação, vínculos com empresas, índice recursivo/incremental de metadados, preparação de documentos e fila de saída com revisão e recibos verificados. Cada instalação precisa homologar suas permissões e fontes. Consulte o [guia de documentos](DOCUMENTOS.md).
 

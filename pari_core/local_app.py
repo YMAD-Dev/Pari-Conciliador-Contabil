@@ -26,6 +26,7 @@ from .fiscal import FiscalService
 from .reconciliation_service import ReconciliationService
 from .workflow import WorkflowService
 from .ai_bridge import AiBridge
+from .assistant import AssistantService
 
 
 class AppError(ValueError):
@@ -163,6 +164,7 @@ class LocalApplication:
         self.engine = ReconciliationService(self.db,self.directory.parent,company=self.fiscal_company,audit=self.audit)
         self.workflow = WorkflowService(self)
         self.ai_bridge = AiBridge(self)
+        self.assistant = AssistantService(self)
         self.db.execute("INSERT OR IGNORE INTO preferences VALUES(1, ?, ?, 0, 0, 1)", ("Meu espaço de trabalho", date.today().year))
 
     def close(self):
@@ -559,10 +561,15 @@ class LocalApplication:
 
     def dispatch(self, operation: str, payload: dict) -> dict:
         if operation.startswith('ai.'):
-            if operation != 'ai.prepare':
+            methods = {'ai.prepare': self.ai_bridge.prepare, 'ai.session.create': self.assistant.create,
+                'ai.snapshot': self.assistant.snapshot, 'ai.message': self.assistant.message,
+                'ai.approve': self.assistant.approve, 'ai.cancel': self.assistant.cancel,
+                'ai.interpret.context': self.assistant.interpretation_context,
+                'ai.interpret.result': self.assistant.interpreted}
+            if operation not in methods:
                 raise AppError('Operação do assistente indisponível.')
             try:
-                return self.ai_bridge.prepare(payload)
+                return methods[operation](payload)
             except (ValueError, ConnectorError, SourceContextError, TypeError, KeyError):
                 raise AppError('Confira a empresa, a fonte habilitada e os exercícios da proposta.') from None
         if operation=='source.accounting.read':

@@ -98,7 +98,7 @@ class WorkflowService:
     def nodes(self,identifier):
         return [dict(r) for r in self.db.execute('SELECT * FROM workflow_nodes WHERE run_id=? ORDER BY rowid',(identifier,))]
 
-    def create(self,p):
+    def create(self,p,*,on_created=None):
         self.keys(p,{'source_instance_id','company_code','years','fiscal_authorized'},{'survey_mode'})
         if p.get('survey_mode','sequential') not in {'sequential','parallel'}:raise ValueError('Modo de levantamento inválido.')
         if not isinstance(p['years'],list) or type(p['fiscal_authorized']) is not bool:raise ValueError('Solicitação inválida.')
@@ -117,6 +117,7 @@ class WorkflowService:
                 (identifier,request.source_instance_id,request.company_code,company['tax_id'],company['name'],packed(raw),'queued',1,self.config_hash(),self.input_hash(run),stamp,stamp))
             self._make_nodes(run)
             self.event(run,None,'queued','Solicitação registrada; execução limitada à empresa e aos exercícios escolhidos.')
+            if on_created is not None:on_created(identifier)
             self.db.execute('COMMIT')
         except Exception:self.db.execute('ROLLBACK');raise
         self.app.audit('workflow.created',identifier)

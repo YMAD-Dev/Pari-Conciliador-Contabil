@@ -37,8 +37,8 @@ function initialLayout(steps:Step[]){
  return Object.fromEntries(steps.map(n=>[n.id,original?{x:({scope:0,engine:680,validation:1020,report:1360} as Record<string,number>)[n.kind]??340,y:sources.includes(n)?sources.indexOf(n)*104:center}:{x:n.x,y:n.y}]));
 }
 
-export default function Workflow({snapshot,run,busy,error,onConfigure}:{onConfigure:(page:'documents'|'connectors'|'fiscal')=>void}&PageProps){
- const [view,setView]=useState<View>({runs:[],selected:null,nodes:[],events:[]});const [chosen,setChosen]=useState('');const [selected,setSelected]=useState('');const [problem,setProblem]=useState('');
+export default function Workflow({snapshot,run,busy,error,onConfigure,initialRunId=''}:{onConfigure:(page:'documents'|'connectors'|'fiscal')=>void;initialRunId?:string}&PageProps){
+ const [view,setView]=useState<View>({runs:[],selected:null,nodes:[],events:[]});const [chosen,setChosen]=useState(initialRunId);const [selected,setSelected]=useState('');const [problem,setProblem]=useState('');
  const [mode,setMode]=useState<'canvas'|'list'>('canvas');const [open,setOpen]=useState(false);const [controlsOpen,setControlsOpen]=useState(true);const [surveyMode,setSurveyMode]=useState<'sequential'|'parallel'>('parallel');const [fiscalDecision,setFiscalDecision]=useState('');const [promptId,setPromptId]=useState('');
  const sources=snapshot.instances.filter(s=>s.connector_id==='alterdata.postgres'&&s.enabled);const [source,setSource]=useState(sources[0]?.id||'');
  const [companies,setCompanies]=useState<Company[]>([]);const [company,setCompany]=useState('');const [years,setYears]=useState(String(snapshot.preferences.default_year));const [fiscal,setFiscal]=useState(false);const [formError,setFormError]=useState('');
