@@ -10,7 +10,7 @@ import WorkflowBeam from './WorkflowBeam';
 import IntegrationLogo from './IntegrationLogo';
 import SourceReport from './SourceReport';
 import './reconciliation-layout.css';
-import SurveyPhases,{phaseOf,type Survey} from './SurveyPhases';
+import {phaseOf,type Survey} from './SurveyPhases';
 import SurveyConfirmation from './SurveyConfirmation';
 const edgeTypes={beam:WorkflowBeam};
 
@@ -32,20 +32,20 @@ function initialLayout(steps:Step[]){
 
 export default function Workflow({snapshot,run,busy,error,onConfigure}:{onConfigure:(page:'documents'|'connectors'|'fiscal')=>void}&PageProps){
  const [view,setView]=useState<View>({runs:[],selected:null,nodes:[],events:[]});const [chosen,setChosen]=useState('');const [selected,setSelected]=useState('');const [problem,setProblem]=useState('');
- const [mode,setMode]=useState<'canvas'|'list'>('canvas');const [open,setOpen]=useState(false);const [controlsOpen,setControlsOpen]=useState(true);const [surveyMode,setSurveyMode]=useState<'sequential'|'parallel'>('parallel');const [fiscalDecision,setFiscalDecision]=useState('');const [phaseChoice,setPhaseChoice]=useState<number|null>(null);const [promptId,setPromptId]=useState('');
+ const [mode,setMode]=useState<'canvas'|'list'>('canvas');const [open,setOpen]=useState(false);const [controlsOpen,setControlsOpen]=useState(true);const [surveyMode,setSurveyMode]=useState<'sequential'|'parallel'>('parallel');const [fiscalDecision,setFiscalDecision]=useState('');const [promptId,setPromptId]=useState('');
  const sources=snapshot.instances.filter(s=>s.connector_id==='alterdata.postgres'&&s.enabled);const [source,setSource]=useState(sources[0]?.id||'');
  const [companies,setCompanies]=useState<Company[]>([]);const [company,setCompany]=useState('');const [years,setYears]=useState(String(snapshot.preferences.default_year));const [fiscal,setFiscal]=useState(false);const [formError,setFormError]=useState('');
  useEffect(()=>{setFiscalDecision('');setFiscal(false);},[company,open]);
  const [review,setReview]=useState<Review|null>(null);const inspector=useRef<HTMLElement>(null);const heading=useRef<HTMLHeadingElement>(null);
  const positions=useRef<Record<string,{x:number;y:number}>>({});const [positionVersion,redraw]=useState(0);
  useEffect(()=>{let active=true;const refresh=()=>void request<View>('workflow.snapshot',chosen?{id:chosen}:{}).then(v=>{if(active){setView(v);setProblem('');}}).catch(()=>{if(active)setProblem('Não foi possível atualizar o fluxo. O progresso persistido foi preservado.');});refresh();const timer=setInterval(refresh,1500);return()=>{active=false;clearInterval(timer);};},[chosen]);
- useEffect(()=>{setSelected('');setReview(null);positions.current={};setPhaseChoice(null);setPromptId('');},[view.selected?.id]);
+ useEffect(()=>{setSelected('');setReview(null);positions.current={};setPromptId('');},[view.selected?.id]);
  useEffect(()=>{let active=true;setCompany('');setCompanies([]);if(open&&source)void request<{companies:Company[]}>('source.companies',{id:source}).then(v=>{if(active)setCompanies(v.companies);}).catch(()=>{if(active)setFormError('Atualize as empresas ativas desta conexão.');});return()=>{active=false;};},[open,source]);
  const step=view.nodes.find(n=>n.id===selected);const current=view.selected;
  useEffect(()=>{setReview(null);let active=true;if(current&&step?.progress.engine_id)void request<{runs:{id:string;result?:Review}[]}>('engine.snapshot',scopeOf(current)).then(v=>{if(active)setReview(v.runs.find(r=>r.id===step.progress.engine_id)?.result||null);}).catch(()=>{});return()=>{active=false;};},[current?.id,step?.progress.engine_id,step?.state,step?.progress.processed]);
  useEffect(()=>{if(selected)inspector.current?.focus();},[selected]);
  const survey=view.survey;const versioned=survey?.version===2;
- const phase=phaseChoice??(!survey?.complete?0:survey.phases.find(p=>p.number>0&&['queued','running','blocked','needs_attention'].includes(p.state))?.number??6);
+ const phase=(!survey?.complete?0:survey.phases.find(p=>p.number>0&&['queued','running','blocked','needs_attention'].includes(p.state))?.number??6);
  const sourceDone=useMemo(()=>new Set(survey?.sources.filter(s=>s.complete).map(s=>s.id)||[]),[survey]);
  const displaySteps=useMemo(()=>{const steps=versioned?view.nodes.filter(n=>phaseOf(n.kind)===phase):view.nodes;if(versioned&&phase===0){const ids=survey!.sources.map(s=>s.id);return [...steps].sort((a,b)=>(a.kind==='scope'?-1:ids.indexOf(a.id))-(b.kind==='scope'?-1:ids.indexOf(b.id)));}return steps;},[view.nodes,versioned,phase,survey]);
  const layout=useMemo(()=>{if(versioned&&phase===0){const ids=survey!.sources.map(s=>s.id);return Object.fromEntries(displaySteps.map((n,i)=>[n.id,survey!.mode==='sequential'?{x:i*310,y:0}:{x:n.kind==='scope'?0:350,y:n.kind==='scope'?Math.max(0,(ids.length-1)*102/2):ids.indexOf(n.id)*102}]));}return initialLayout(displaySteps);},[displaySteps,survey,versioned,phase]);
@@ -73,7 +73,6 @@ export default function Workflow({snapshot,run,busy,error,onConfigure}:{onConfig
   </div></div>
   <div className="workflow-status-bar"><div className="workflow-status-message"><i className={activeSteps.length&&!problem?'pipeline-live active':'pipeline-live'}/><p>{problem||activeSteps[0]?.message||latest?.message||'Progresso salvo; aguardando a próxima unidade de processamento.'}</p></div>{current&&<dl className="workflow-status-metrics"><div><Database size={20}/><dt>Fontes</dt><dd>{view.nodes.filter(n=>['repository','accounting','financial','fiscal'].includes(n.kind)).length}</dd></div><div><FileText size={20}/><dt>Documentos preparados</dt><dd>{prepared.toLocaleString('pt-BR')}</dd></div><div><CircleCheck size={20}/><dt>Confirmações</dt><dd>{questions.length}</dd></div><div><CalendarDays size={20}/><dt>Exercícios</dt><dd>{current.request.years.join(', ')}</dd></div></dl>}<button className="dock-toggle" aria-label={controlsOpen?'Ocultar controles':'Expandir controles'} aria-expanded={controlsOpen} aria-controls="workflow-dock-controls" onClick={()=>setControlsOpen(v=>!v)}>{controlsOpen?<ChevronDown size={15}/>:<ChevronUp size={15}/>}</button></div>
   {problem&&<p role="alert" className="workflow-problem">{problem}</p>}
-  {versioned&&survey&&<SurveyPhases value={survey} selected={phase} onSelect={p=>{setPhaseChoice(p);setSelected('');setPromptId('');}}/>}
   <div className="workflow-body"><div className="workflow-stage"><div className="workflow-canvas" aria-label={mode==='canvas'?'Canvas de automação':'Etapas da automação'} onKeyDownCapture={e=>{if(e.key==='Enter'){const n=(e.target as HTMLElement).closest('.react-flow__node');const id=n?.getAttribute('data-id');if(id){e.preventDefault();selectStep(id);}}}}>
    {!current?<div className="workflow-empty"><GitBranch size={42} aria-hidden="true"/><h2>Acompanhe sua conciliação, etapa por etapa</h2><p>Informe empresa e exercícios uma vez. O fluxo mostra o que está executando, o que aguarda dados e onde você precisa agir.</p>{sources.length?<Button onClick={()=>setOpen(true)}>Criar automação</Button>:<Button onClick={()=>onConfigure('connectors')}>Configurar primeira conexão</Button>}</div>:mode==='canvas'?<ReactFlow key={current.id+':'+phase+':'+survey?.mode} nodes={nodes} edges={edges} edgeTypes={edgeTypes} fitView fitViewOptions={{padding:{top:'165px',right:'40px',bottom:'80px',left:'40px'},minZoom:.8,maxZoom:1}} minZoom={0.15} maxZoom={1.8} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
     onNodeClick={(_,n)=>selectStep(n.id)}

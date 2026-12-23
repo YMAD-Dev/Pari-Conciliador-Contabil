@@ -449,7 +449,7 @@ for(const mode of ['parallel','sequential'] as const)test(`Fase 0 ${mode} mostra
     (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes,events:[],activities:[],survey:{version:2,mode,completed:1,total:3,percent:33,complete:false,sources:nodes.filter(n=>['book','google','net'].includes(n.id)).map((n,i)=>({id:n.id,name:n.label,kind:n.kind,state:n.state,complete:n.id==='net',order:i+1})),phases:['Levantamento de fontes','Mapeamento e inventário','Padrões e escrituração existente','Extratos e normalização','Comparação e classificação','Consolidação e controles de liberação','Entrega e publicação'].map((title,number)=>({number,title,state:number===0?'needs_attention':'queued',node_id:number===1?'inventory':null}))}};
   },mode);
   await page.getByRole('button',{name:'Conciliações',exact:true}).click();
-  await expect(page.getByRole('navigation',{name:'Fases da conciliação'}).getByRole('button')).toHaveCount(7);
+  await expect(page.getByRole('navigation',{name:'Fases da conciliação'})).toHaveCount(0);
   await expect(page.getByRole('group',{name:'Progresso das etapas'})).toContainText('33%');await expectAccessible(page);
   await expect(page.locator('.survey-queue')).toHaveCount(0);
   await expect(page.locator('.react-flow__node')).toHaveCount(4);

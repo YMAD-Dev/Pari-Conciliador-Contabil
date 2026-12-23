@@ -1,6 +1,6 @@
 # Layout operacional e identidade das fontes
 
-O canvas de Conciliações mantém o menu global, a seleção da execução, ações compactas, fases, progresso e rodapé. Os nomes curtos das fases mantêm o título completo no nome acessível e na dica de contexto.
+O canvas de Conciliacoes mantem o menu global, a selecao da execucao, acoes compactas, progresso e rodape. As etapas e seus estados sao informados pelos baloes; nao ha faixa superior de fases.
 
 Na Fase 0, o modo simultâneo mostra fontes empilhadas e independentes, sem arestas entre elas. O modo individual mantém balões em sequência horizontal; as ligações representam a ordem visual, sem mudar os contratos de execução ou dispensar erros. Estados, percentuais e animação continuam derivados dos checkpoints e da atividade do coordenador. O relatório tabular é uma escolha explícita de visualização e oferece filtros por situação e busca por fonte.
 
