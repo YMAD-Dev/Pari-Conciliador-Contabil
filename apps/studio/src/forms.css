@@ -1,0 +1,53 @@
+/* Shared form language: compact fields, clear groups, choice cards and footer. */
+:root{--form-bg:#0c0c0e;--form-field:#111114;--form-border:#424248;--form-text:#fafafa;--form-muted:#b8b8c2}
+.dialog,.onboarding-form,.settings-panel:has(form),.documents-panel:has(input,select){background:var(--form-bg);color:var(--form-text);color-scheme:dark;border-color:#333338}
+.dialog{padding:28px;width:min(680px,calc(100vw - 32px));border-radius:14px}
+.dialog.wide{width:min(1020px,calc(100vw - 32px))}
+.dialog .dialog-heading{border-bottom:1px solid #303036;padding-bottom:18px;margin-bottom:20px;gap:20px}
+.dialog .dialog-heading h2,.onboarding-form h2,.settings-panel:has(form) h2,.documents-panel:has(input,select) h2{color:var(--form-text);font-size:18px;letter-spacing:-.4px}
+.pari-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;min-width:0}
+.pari-form>*{grid-column:1/-1;min-width:0}
+.pari-form>label:not(:has(input[type=checkbox],input[type=radio])){grid-column:auto}
+.pari-form>label:has(input[type=password]),.pari-form>label:has(input[type=email]),.pari-form>label:only-of-type{grid-column:1/-1}
+.pari-form .field,.pari-form>label{display:flex;flex-direction:column;gap:8px;margin:0;font-size:12px;font-weight:550;line-height:1.6;min-width:0}
+.pari-form label:has(input:required)::before{content:none}
+.pari-form input:required,.pari-form select:required{border-left:2px solid #a1a1aa}
+.pari-form :is(input,select,textarea),.form-grid :is(input,select,textarea),.dialog :is(input,select,textarea),.onboarding-form :is(input,select,textarea){width:100%;min-width:0;min-height:40px;border:1px solid var(--form-border);border-radius:6px;background:var(--form-field);color:var(--form-text);padding:9px 11px;font-size:12px;box-shadow:none}
+.pari-form :is(input,select,textarea)::placeholder,.dialog input::placeholder{color:#a1a1aa;opacity:1}
+.pari-form :is(input,select,textarea):focus-visible,.dialog :is(input,select,textarea):focus-visible{outline:2px solid #b8c8e8;outline-offset:2px;border-color:#cbd5e1}
+.pari-form :is(input,select,textarea):disabled{opacity:.65}
+.pari-form input[type=checkbox],.pari-form input[type=radio],.dialog input[type=checkbox],.dialog input[type=radio]{width:16px!important;min-height:16px;height:16px;flex-shrink:0;padding:0;accent-color:#e2e8f0}
+.pari-form>label:has(input[type=checkbox],input[type=radio]){flex-direction:row;align-items:flex-start}
+.pari-form .form-actions,.dialog .form-actions,.onboarding-form .form-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid #303036;padding-top:20px;margin:8px 0 0}
+.pari-form .form-actions.split{justify-content:space-between}
+.dialog .button,.onboarding-form .button,.settings-panel:has(form) .button,.documents-panel:has(input,select) .button{border-radius:6px;font-size:12px;min-height:38px}
+.dialog .button.primary,.onboarding-form .button.primary,.settings-panel:has(form) .button.primary,.documents-panel:has(input,select) .button.primary{background:#ededf0;color:#17171b;border-color:#ededf0}
+.dialog .button.secondary,.dialog .button.quiet,.onboarding-form .button.secondary,.onboarding-form .button.quiet,.settings-panel:has(form) .button.secondary,.documents-panel:has(input,select) .button.secondary{background:transparent;color:#ededf0;border:1px solid #494950}
+.dialog .button:hover,.onboarding-form .button:hover{filter:brightness(.9)}
+.dialog :is(p,small,.muted,.version),.onboarding-form :is(p,small,.muted),.settings-panel:has(form) .panel-heading p,.documents-panel:has(input,select) :is(p,small,.muted){color:var(--form-muted);line-height:1.75}
+.dialog .icon-button,.dialog .text-button,.dialog .button.quiet{color:#e4e4e7}
+.dialog .notice,.onboarding-form .notice,.documents-panel:has(input,select) .notice{background:#181c24;border:1px solid #46536a;color:#dce6f7}
+.dialog .notice.warning,.onboarding-form .notice.warning,.documents-panel:has(input,select) .notice.warning{background:#252016;color:#f6d99b;border-color:#796337}
+.dialog .notice.success,.onboarding-form .notice.success{background:#11271f;color:#b8efcf;border-color:#3a7056}
+.dialog .field-error,.onboarding-form .field-error{background:#321a21;color:#ffb8c2;border:1px solid #a94c61;border-radius:6px;padding:12px}
+.dialog .form-grid,.pari-form .form-grid{gap:18px 20px}
+.dialog fieldset,.onboarding-form fieldset{border:0;border-top:1px solid #34343a;padding:20px 0 0;margin:4px 0}
+.dialog legend,.onboarding-form legend{font-size:12px;color:#f4f4f5;padding-right:10px}
+.dialog label:has(input[type=radio]),.onboarding-form .choice,.dialog .folder-candidate{position:relative;background:#111114;border:1px solid #484850;border-radius:7px;padding:14px;display:flex;gap:12px;color:#eee;align-items:flex-start}
+.dialog label:has(input[type=radio]:checked),.onboarding-form .choice.selected{border-color:#ececf1;background:#1b1b20;box-shadow:0 0 0 1px #ececf1}
+.onboarding-form .choice-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.onboarding-form .choice{margin:0;flex-wrap:wrap;height:100%}
+.onboarding-form .choice>span{flex-basis:100%}
+.dialog .summary-list :is(dt,dd),.onboarding-form .summary-list :is(dt,dd){color:#dedee5}
+.dialog :is(th,td),.documents-panel:has(input,select) :is(th,td){color:#d5d5de;border-color:#35353e}
+.dialog :is(.capability-list span,.pill){background:#272730;color:#e3e3ec}
+.dialog .survey-source-name,.dialog .survey-folder-heading{color:#c8d3e9}
+.dialog .connector-advanced{border-top:1px solid #34343a;padding-top:18px}
+.dialog :is(label,h3),.onboarding-form label,.documents-panel:has(input,select) label{color:var(--form-text)}
+.dialog :is(th,td),.documents-panel:has(input,select) :is(th,td){background:var(--form-bg)}
+.pari-form label,.pari-form .field{color:var(--form-text)}
+.dialog .text-button,.dialog .text-button[aria-expanded],.dialog .text-button:hover{color:#dce6f7;background:transparent}
+.documents-panel:has(input,select) .button.quiet{color:#e4e4eb;background:transparent}
+.dialog table td strong,.documents-panel:has(input,select) table td strong{color:inherit}
+.onboarding-form .stepper{margin-bottom:28px}.onboarding-form .stepper li{color:#b8b8c2}.onboarding-form .stepper li.active{color:#fafafa}
+@media(max-width:600px){.pari-form,.onboarding-form .choice-group{grid-template-columns:minmax(0,1fr)}.pari-form>label{grid-column:1/-1!important}.dialog{padding:20px}.pari-form .form-actions{gap:8px}.pari-form .form-actions .button{white-space:normal}}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Check, FolderCheck, FlaskConical, LockKeyhole, ShieldCheck, ArrowLeft } from 'lucide-react';
-import { Button, Busy, Notice } from './components';
+import { Form, Button, Busy, Notice } from './components';
 import type { Snapshot } from './types';
 
 export default function Onboarding({ snapshot, busy, onComplete }: { snapshot: Snapshot; busy: boolean; onComplete: (payload: Record<string, unknown>) => Promise<boolean> }) {
@@ -24,13 +24,13 @@ export default function Onboarding({ snapshot, busy, onComplete }: { snapshot: S
       <section className="onboarding-form" aria-labelledby="onboarding-title">
         <ol className="stepper" aria-label="Etapas da configuração">{['Seu espaço', 'Como começar', 'Tudo pronto'].map((label, index) => <li key={label} className={step === index + 1 ? 'active' : step > index + 1 ? 'done' : ''} aria-current={step === index + 1 ? 'step' : undefined}><span>{step > index + 1 ? <Check size={14} /> : index + 1}</span>{label}</li>)}</ol>
         {step === 1 && <><h2 id="onboarding-title">Seu espaço, do seu jeito.</h2><p className="muted">Dê um nome ao seu ambiente e escolha o exercício inicial.</p>
-          <form onSubmit={event => { event.preventDefault(); advance(); }}>
+          <Form onSubmit={event => { event.preventDefault(); advance(); }}>
             <label className="field">Nome do espaço<input autoFocus value={name} maxLength={80} required onChange={event => setName(event.target.value)} autoComplete="organization" /></label>
             <label className="field">Exercício inicial<input type="number" min={2000} max={new Date().getFullYear() + 1} value={year} required onChange={event => setYear(Number(event.target.value))} /></label>
             <Notice>Os dados serão salvos no armazenamento local do aplicativo, fora das pastas de documentos sincronizados.</Notice>
             {error && <p className="field-error" role="alert">{error}</p>}
             <div className="form-actions"><Button type="submit">Continuar<ArrowRight size={17} /></Button></div>
-          </form></>}
+          </Form></>}
         {step === 2 && <><h2 id="onboarding-title">Como você quer começar?</h2><p className="muted">Explore com segurança ou prepare um espaço vazio.</p>
           <fieldset className="choice-group"><legend className="sr-only">Modo inicial</legend>
             <label className={`choice ${mode === 'demo' ? 'selected' : ''}`}><input type="radio" name="mode" value="demo" checked={mode === 'demo'} onChange={() => setMode('demo')} /><FlaskConical size={23} /><span><strong>Explorar uma demonstração</strong><small>Empresas, movimentos e exemplos inteiramente sintéticos. Nenhuma fonte real é acessada.</small></span></label>

@@ -535,6 +535,19 @@ test('recolhimento manual do menu prevalece sobre retorno pendente da rolagem',a
   await expect(menu.getByRole('button',{name:'Integrações'})).toHaveCount(0);
 });
 
+test('formulários usam estrutura compartilhada com campos agrupados e rodapé responsivo',async({page})=>{
+  await expect(page.locator('form')).toHaveClass(/pari-form/);
+  await expect(page.locator('.onboarding-form')).toHaveCSS('background-color','rgb(12, 12, 14)');
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await expect(page.locator('form')).toHaveClass(/pari-form/);
+  await expect(page.locator('form .form-actions')).toHaveCSS('border-top-width','1px');
+  await expectAccessible(page);await page.screenshot({path:'test-results/forms-settings.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  const fields=page.locator('form label');const first=await fields.nth(0).boundingBox();const second=await fields.nth(1).boundingBox();expect(second!.y).toBeGreaterThan(first!.y+first!.height);
+  await expectAccessible(page);
+});
+
 test('Nibo Contador connects by OAuth without token or company identifier fields', async ({ page }) => {
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();

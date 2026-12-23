@@ -2,7 +2,7 @@ import SourceContext from './SourceContext';
 import { NiboMcpCard, NiboMcpSetup } from './NiboMcp';
 import { useState, type FormEvent } from 'react';
 import { Check, CircleDot, FileText, FlaskConical, FolderOpen, PlugZap, Plus, Settings2, ShieldCheck, TestTubeDiagonal, Trash2, Upload, X } from 'lucide-react';
-import { Button, Busy, Dialog, EmptyState, Notice } from './components';
+import { Form, Button, Busy, Dialog, EmptyState, Notice } from './components';
 import { capabilityLabel, dateLabel, type ConnectorInstance, type Manifest, type PageProps } from './types';
 
 type InspectResult = { name: string; id: string; version: string; message: string; executable: boolean; capabilities: string[]; permissions: string[]; canceled?: boolean };
@@ -112,7 +112,7 @@ function ConnectionForm({ manifest, instance, snapshot, run, busy, error, onClos
 
   return <Dialog title={alterdata ? (instance ? 'Alterdata' : 'Conectar ao Alterdata') : instance ? 'Configurar conexão' : 'Adicionar conexão'} busy={busy} error={error} onClose={onClose}>
     {!alterdata && <p>{manifest.name} <span className="version">v{manifest.version}</span></p>}
-    <form onSubmit={event => { void save(event); }}>
+    <Form onSubmit={event => { void save(event); }}>
       {alterdata ? <>
         <label className="field">Servidor ou IP<input autoFocus value={host} onChange={event => setHost(event.target.value)} placeholder="Ex.: 192.168.1.10" autoComplete="off" required /></label>
         <label className="field">Usuário<input value={username} onChange={event => setUsername(event.target.value)} placeholder="Usuário do banco Alterdata" autoComplete="username" required /></label>
@@ -127,6 +127,6 @@ function ConnectionForm({ manifest, instance, snapshot, run, busy, error, onClos
         <h3>Capacidades desta conexão</h3><div className="capability-list">{manifest.capabilities.map(capability => <span key={capability}>{capabilityLabel(capability)}</span>)}</div><Notice><strong>{nibo ? 'Acesso externo somente após teste explícito' : 'Acesso limitado à demonstração'}</strong>{nibo ? 'O token fica no Cofre do sistema operacional. O teste usa GET no endpoint fixo de agendamentos e não grava dados no Pari.' : 'Permissão: leitura de dados sintéticos. Nenhuma pasta, rede ou credencial é acessada.'}</Notice>
       </>}
       <div className="form-actions"><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={busy || (nibo && !companyId.trim()) || (alterdata && (!host.trim() || !username.trim() || (!instance && !pendingInstanceId && !password)))}>{busy ? <Busy /> : alterdata ? 'Conectar e localizar bancos' : instance ? 'Salvar configuração' : 'Adicionar conexão'}</Button></div>
-    </form>
+    </Form>
   </Dialog>;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Busy, Dialog, Notice } from './components';
+import { Form, Button, Busy, Dialog, Notice } from './components';
 import { request, type ConnectorInstance, type PageProps } from './types';
 
 const endpoint = 'https://mcp-contador.nibo.com.br/mcp';
@@ -10,7 +10,7 @@ export function NiboMcpSetup({ snapshot, run, busy, error, onClose }: PageProps 
   const [createdId, setCreatedId] = useState('');
   return <Dialog title="Conectar ao Nibo Contador" busy={busy} error={error} onClose={onClose}>
     <p>Entre na sua conta Nibo no navegador e autorize o acesso do Pari ao seu escritório.</p>
-    <form onSubmit={async event => {
+    <Form onSubmit={async event => {
       event.preventDefault();
       let id = createdId;
       if (!id) {
@@ -29,7 +29,7 @@ export function NiboMcpSetup({ snapshot, run, busy, error, onClose }: PageProps 
       <label className="field">Endereço MCP oficial<input value={endpoint} readOnly /></label>
       <Notice>O login acontece no Nibo. O Pari protege a autorização no Cofre deste computador. Você não precisa informar token nem identificador de empresa.</Notice>
       <div className="form-actions"><Button variant="secondary" onClick={onClose} disabled={busy}>Cancelar</Button><Button type="submit" disabled={busy}>{busy ? <Busy /> : 'Conectar minha conta Nibo'}</Button></div>
-    </form>
+    </Form>
   </Dialog>;
 }
 

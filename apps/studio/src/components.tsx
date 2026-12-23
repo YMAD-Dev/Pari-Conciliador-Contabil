@@ -1,5 +1,9 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type ComponentProps } from 'react';
 import { X, LoaderCircle, CircleCheck, CircleAlert, Info } from 'lucide-react';
+
+export function Form({className='',...props}:ComponentProps<'form'>){
+  return <form {...props} className={`pari-form ${className}`} />;
+}
 
 export function Button({ children, onClick, type = 'button', variant = 'primary', disabled = false, className = '' }: {
   children: ReactNode; onClick?: () => void; type?: 'button' | 'submit'; variant?: 'primary' | 'secondary' | 'quiet' | 'danger'; disabled?: boolean; className?: string;
@@ -25,7 +29,7 @@ export function Dialog({ title, children, onClose, busy = false, wide = false, e
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <div className="dialog-heading"><h2 id={headingId}>{title}</h2><button className="icon-button" aria-label="Fechar janela" disabled={busy} onClick={onClose}><X size={20} /></button></div>
     {error && <p className="field-error" role="alert">{error}</p>}
-    {children}
+    <div className="pari-form dialog-body">{children}</div>
   </dialog>;
 }
 
