@@ -26,13 +26,15 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   let current=await snapshot();assert.equal(current.survey.mode,'parallel');assert.equal(current.survey.total,5);
   assert.equal(current.nodes.find(n=>n.kind==='inventory').state,'queued');assert.equal(current.nodes.find(n=>n.kind==='accounting').state,'blocked');
   assert.equal(current.survey.phases.length,7);
-  const archive=await node('Arquivo de empresas');await page.locator(`.react-flow__node[data-id="${archive.id}"]`).click();
+  const archive=await node('Arquivo de empresas');await page.getByRole('button',{name:/Notificações: 2/}).click();
+  const notifications=page.getByRole('region',{name:'Notificações de confirmação'});await expect(notifications.getByRole('button')).toHaveCount(2);await page.screenshot({path:path.join(scratch,'notifications-native.png'),fullPage:false});await notifications.getByRole('button',{name:/Arquivo de empresas/}).click();
   const review=page.getByRole('dialog',{name:'Revisar fonte'});await review.getByRole('checkbox',{name:/Empresa sintética Matriz/}).check();await review.getByRole('button',{name:'Usar pastas selecionadas'}).click();
   await expect.poll(async()=>(await node('Arquivo de empresas'))?.state,{timeout:90000}).toBe('succeeded');await expect(review).toHaveCount(0);
-  const empty=await node('Fonte vazia');await page.locator(`.react-flow__node[data-id="${empty.id}"]`).click();
+  const empty=await node('Fonte vazia');await page.getByRole('button',{name:/Notificações: 1/}).click();await notifications.getByRole('button',{name:/Fonte vazia/}).click();
   const confirmation=page.getByRole('dialog',{name:'Confirmar informação'});await expect(confirmation).toContainText('Fonte vazia');await expect(confirmation.getByRole('checkbox')).toHaveCount(0);
   await confirmation.getByRole('button',{name:'Confirmar informação',exact:true}).click();
   await expect.poll(async()=>(await snapshot()).survey.percent,{timeout:60000}).toBe(80);
+  await expect(page.getByRole('button',{name:/Notificações: 0/})).toBeVisible();
   current=await snapshot();assert.equal(current.survey.complete,false);assert.equal(current.nodes.find(n=>n.kind==='inventory').state,'queued');
   await expect(page.locator('.react-flow__node.is-error')).toHaveCount(1);
   await expect.poll(async()=>(await snapshot()).selected.state,{timeout:60000}).toBe('needs_attention');
@@ -42,6 +44,6 @@ const core=path.resolve(__dirname,'../../..'),release=path.resolve(process.argv[
   await app.close();app=null;await launch();await expect(page.locator('.react-flow__node')).toHaveCount(6);await expect(page.locator('.react-flow__edge')).toHaveCount(5);
   const after=await snapshot();assert.equal(after.survey.percent,80);assert.equal(after.survey.mode,'sequential');assert.equal(after.nodes.find(n=>n.kind==='inventory').state,'queued');
   await page.screenshot({path:path.join(scratch,'source-survey-native.png'),fullPage:false});
-  console.log(JSON.stringify({status:'PASS',synthetic:true,explicit_fiscal_consent:true,parallel_sources_displayed:true,parallel_dispatch_recorded:true,empty_source_confirmed_and_counted:true,error_does_not_stop_other_sources:true,phase_one_gate_preserved:true,seven_phases:true,mode_switch_preserves_progress:true,restart_persists_decisions:true,scratch}));
+  console.log(JSON.stringify({status:'PASS',notification_resolution:true,synthetic:true,explicit_fiscal_consent:true,parallel_sources_displayed:true,parallel_dispatch_recorded:true,empty_source_confirmed_and_counted:true,error_does_not_stop_other_sources:true,phase_one_gate_preserved:true,seven_phases:true,mode_switch_preserves_progress:true,restart_persists_decisions:true,scratch}));
  }catch(error){if(page){await page.screenshot({path:path.join(scratch,'failure.png'),fullPage:true}).catch(()=>{});await fs.writeFile(path.join(scratch,'failure.html'),await page.content().catch(()=>''));}console.error('E2E_SCRATCH='+scratch);throw error;}finally{if(app)await app.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

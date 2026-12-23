@@ -423,7 +423,7 @@ for(const discoveryState of ['choose','not_found','incomplete','searching'])test
   },discoveryState);
   await page.getByRole('button',{name:'Conciliações',exact:true}).click();
   if(discoveryState==='searching')await page.locator('.react-flow__node[data-id="repo"]').click();
-  else await page.getByRole('button',{name:'1 confirmação',exact:true}).click();
+  else {await page.getByRole('button',{name:/Notificações: 1/}).click();await page.getByRole('region',{name:'Notificações de confirmação'}).getByRole('button',{name:/Documentos da empresa/}).click();}
   const panel=page.getByRole('region',{name:'Localização da pasta da empresa'});
   await expect(panel).toBeVisible();await expect(panel.locator('.discovery-context')).toContainText('Horizonte Remoções');await expect(panel.locator('.discovery-context')).toContainText('Documentos da empresa');await expectAccessible(page);
   if(discoveryState==='choose'){
@@ -438,6 +438,35 @@ for(const discoveryState of ['choose','not_found','incomplete','searching'])test
     await expect.poll(()=>page.evaluate(()=>(window as unknown as {__folderDecision:{action:string}}).__folderDecision?.action)).toBe('absent');
   }else await expect(panel.getByRole('button',{name:'Confirmar ausência nesta fonte'})).toHaveCount(0);
   await page.setViewportSize({width:390,height:844});await expectAccessible(page);
+});
+
+test('sino avisa novas confirmações sem repetir a cada consulta e abre a fonte correta',async({page})=>{
+  await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Continuar'}).click();await page.getByRole('button',{name:'Concluir configuração'}).click();
+  await page.evaluate(()=>{
+    const r={id:'notifications',company_name:'Horizonte Serviços',state:'needs_attention',revision:1,request:{source_instance_id:'source',company_code:'42',years:[2025]}};
+    const n={id:'google',kind:'repository',label:'Google Drive',state:'needs_attention',x:0,y:100,dependencies:[],source_id:'repository',message:'Confirme a localização.',next_allowed:null,progress:{},discovery:{id:'search-google',state:'not_found',decision_pending:false,pages:2,folders:3,documents:0,errors:[],candidates:[]}};
+    (window as unknown as Record<string,unknown>).__workflowFixture={runs:[r],selected:r,nodes:[n],events:[]};
+  });
+  await page.getByRole('button',{name:'Conciliações',exact:true}).click();
+  const bell=page.getByRole('button',{name:/Notificações: 1 confirmação pendente/});
+  const announcement=page.locator('.workflow-notification-announcement');
+  await expect(announcement).toContainText('Nova confirmação pendente');
+  const flow=await page.getByRole('button',{name:'Fluxo',exact:true}).boundingBox();const box=await bell.boundingBox();
+  expect(Math.abs(box!.y-flow!.y)).toBeLessThan(5);expect(flow!.x-box!.x-box!.width).toBeLessThan(20);
+  await page.getByRole('button',{name:'Dispensar notificação'}).click();
+  await page.waitForTimeout(1800);await expect(announcement).toBeEmpty();
+  await page.evaluate(()=>{const w=window as unknown as {__workflowFixture:{nodes:Record<string,unknown>[]}};const n=w.__workflowFixture.nodes[0];w.__workflowFixture.nodes.push({...n,id:'net',label:'Pasta de rede',discovery:{...(n.discovery as object),id:'search-net'}});w.__workflowFixture=structuredClone(w.__workflowFixture);});
+  await expect(page.getByRole('button',{name:/Notificações: 2 confirmações pendentes/})).toBeVisible();
+  await expect(announcement).toContainText('Nova confirmação pendente');
+  await page.getByRole('button',{name:/Notificações: 2/}).click();
+  const panel=page.getByRole('region',{name:'Notificações de confirmação'});
+  await expect(panel).toContainText('Horizonte Serviços');await expect(panel.getByRole('button')).toHaveCount(2);await expectAccessible(page);
+  await panel.getByRole('button',{name:/Pasta de rede/}).focus();await page.keyboard.press('Escape');await expect(panel).not.toBeVisible();
+  await page.getByRole('button',{name:/Notificações: 2/}).click();await panel.getByRole('button',{name:/Pasta de rede/}).click();
+  await expect(page.getByRole('complementary',{name:'Detalhes: Pasta de rede'})).toBeVisible();await expect(panel).not.toBeVisible();
+  await page.evaluate(()=>{const w=window as unknown as {__workflowFixture:{nodes:{discovery:{state:string}}[]}};w.__workflowFixture.nodes.forEach(n=>n.discovery.state='absent');w.__workflowFixture=structuredClone(w.__workflowFixture);});
+  await page.getByRole('button',{name:/Notificações: 0/}).click();await expect(panel).toContainText('Nenhuma confirmação pendente.');
+  await page.setViewportSize({width:390,height:844});await expectAccessible(page);await page.screenshot({path:'test-results/notification-panel-mobile.png'});
 });
 
 for(const mode of ['parallel','sequential'] as const)test(`Fase 0 ${mode} mostra progresso por fonte e confirmação suspensa`,async({page})=>{

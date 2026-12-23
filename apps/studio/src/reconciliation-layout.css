@@ -8,7 +8,6 @@
 .workflow-page .workflow-toolbar-actions{gap:6px}
 .workflow-page .workflow-toolbar-actions{position:absolute;right:64px;top:12px}
 .workflow-page .workflow-toolbar>.button:last-child{position:absolute;right:16px;top:12px}
-.workflow-page .workflow-confirmations{position:fixed;left:200px;top:128px}
 .workflow-page .workflow-upgrade{position:fixed;left:18px;top:80px}
 .workflow-page .workflow-toolbar .button:has(svg){font-size:0;width:34px;min-width:34px;padding:6px;gap:0}
 .workflow-page .workflow-view-switch button{font-size:0;width:34px;padding:6px}
@@ -30,6 +29,8 @@
 .integration-logo{object-fit:contain;background:white;border-radius:8px;flex-shrink:0;padding:3px}
 .workflow-page .workflow-list{padding-top:160px;background:#0b0d12}
 .workflow-page .workflow-inspector{color:#1e293b;background:#fff}
+.workflow-immersive .workflow-page .workflow-inspector{top:72px}
+@media(max-width:1050px){.workflow-immersive .workflow-page .workflow-inspector{top:144px}}
 .workflow-page .workflow-inspector :is(h2,h3,.folder-candidate){color:#1e293b}
 @media(max-width:1050px){.workflow-immersive .navigation-capsule{max-width:calc(100vw - 32px);top:10px}.workflow-page .workflow-dock{top:72px}.workflow-page .survey-phases{top:150px;left:16px}.workflow-page .survey-mode-label{top:140px}.workflow-page .workflow-progress-panel{top:210px}.workflow-page .survey-phases{top:185px;right:16px}.workflow-page .workflow-list{padding-top:265px}}
 

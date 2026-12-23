@@ -1,0 +1,15 @@
+.workflow-notifications{display:flex;align-items:center}
+.workflow-page .workflow-notification-button{position:relative;display:grid;place-items:center;width:34px;height:34px;padding:6px;border:1px solid #45546a;border-radius:8px;background:#121c2b;color:#e6edf7;cursor:pointer}
+.workflow-notification-count{position:absolute;right:-6px;top:-7px;min-width:17px;height:17px;padding:0 4px;display:grid;place-items:center;border-radius:10px;background:#fbbf24;color:#17120b;font-size:10px;font-weight:700;border:1px solid #0b0d12}
+.workflow-notification-button.has-unread{animation:notification-arrival 1.4s ease-in-out 3;border-color:#fbbf24}
+@keyframes notification-arrival{50%{box-shadow:0 0 0 5px #fbbf2433}}
+.workflow-notification-panel{position:fixed;inset:64px 18px auto auto;margin:0;width:min(350px,calc(100vw - 32px));max-height:calc(100dvh - 150px);overflow:auto;padding:18px;border:1px solid #4b5d77;border-radius:12px;background:#111a29;color:#ecf2fa;box-shadow:0 16px 48px #0009;color-scheme:dark}
+.workflow-notification-panel h2{margin:0;font-size:16px;color:#f1f5f9}.workflow-notification-panel p{margin:8px 0 14px;color:#c2cee0;font-size:12px}
+.workflow-notification-panel ul{list-style:none;padding:0;margin:0}.workflow-notification-panel li+li{margin-top:8px}
+.workflow-notification-panel li button{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:12px;border:1px solid #405371;border-radius:8px;background:#19263a;color:#f1f5f9;cursor:pointer}
+.workflow-notification-panel strong,.workflow-notification-panel small{display:block}.workflow-notification-panel strong{font-size:13px}.workflow-notification-panel small{font-size:12px;color:#fcd775;margin-top:5px}
+.workflow-notification-announcement:empty{display:none}.workflow-notification-announcement:not(:empty){position:fixed;right:18px;top:76px;max-width:min(370px,calc(100vw - 36px));display:flex;gap:10px;align-items:center;padding:14px;border:1px solid #d3a735;border-radius:10px;background:#1b2534;color:#fff4c2;font-size:12px;box-shadow:0 8px 30px #0008}
+.workflow-notification-announcement button{display:grid;place-items:center;margin-left:auto;background:transparent;color:#fff4c2;border:0;padding:4px;cursor:pointer}
+.workflow-notifications :is(button:focus-visible){outline:2px solid #7dd3fc;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.workflow-notification-button.has-unread{animation:none}}
+@media(max-width:1050px){.workflow-notification-panel{top:136px}.workflow-notification-announcement:not(:empty){top:150px}}
